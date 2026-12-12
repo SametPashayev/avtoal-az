@@ -6,6 +6,35 @@ function normalizePhone(raw = '') {
   return digits ? `+${digits}` : '';
 }
 
+const OTP_TTL_MS = 5 * 60 * 1000;
+const OTP_RESEND_MS = 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+
+function generateCode() {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return String(1000 + (buf[0] % 9000));
+}
+
+async function checkOtp(db, phone, code) {
+  const row = await db.prepare('SELECT * FROM otp_codes WHERE phone = ?').bind(phone).first();
+  if (!row) return 'Əvvəlcə təsdiq kodu istəyin.';
+  if (Date.now() > row.expires_at) {
+    await db.prepare('DELETE FROM otp_codes WHERE phone = ?').bind(phone).run();
+    return 'Kodun vaxtı bitib. Yeni kod istəyin.';
+  }
+  if (row.attempts >= OTP_MAX_ATTEMPTS) {
+    await db.prepare('DELETE FROM otp_codes WHERE phone = ?').bind(phone).run();
+    return 'Çox səhv cəhd edildi. Yeni kod istəyin.';
+  }
+  if (String(code || '').trim() !== row.code) {
+    await db.prepare('UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = ?').bind(phone).run();
+    return 'Təsdiq kodu yanlışdır.';
+  }
+  await db.prepare('DELETE FROM otp_codes WHERE phone = ?').bind(phone).run();
+  return null;
+}
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -98,9 +127,45 @@ export async function onRequest(context) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api/, '');
 
+  // POST /api/auth/send-code  (TEST MODE: code is returned in response, no real SMS)
+  if (request.method === 'POST' && path === '/auth/send-code') {
+    const { phone = '', mode = 'login' } = await request.json().catch(() => ({}));
+    const normalized = normalizePhone(phone);
+    if (normalized.length < 12) {
+      return json({ error: 'Zəhmət olmasa düzgün mobil nömrə daxil edin.' }, 400);
+    }
+    const existing = await db.prepare('SELECT id FROM users WHERE phone = ?').bind(normalized).first();
+    if (mode === 'register' && existing) {
+      return json(
+        {
+          error:
+            'Bu nömrə artıq qeydiyyatdan keçib! Eyni nömrə ilə ikinci dəfə qeydiyyat mümkün deyil. Giriş bölməsindən daxil olun.',
+        },
+        409
+      );
+    }
+    if (mode === 'login' && !existing) {
+      return json({ error: 'Bu nömrə ilə hesab tapılmadı. Əvvəlcə qeydiyyatdan keçin.' }, 404);
+    }
+    const prev = await db.prepare('SELECT created_at FROM otp_codes WHERE phone = ?').bind(normalized).first();
+    const now = Date.now();
+    if (prev && now - prev.created_at < OTP_RESEND_MS) {
+      const wait = Math.ceil((OTP_RESEND_MS - (now - prev.created_at)) / 1000);
+      return json({ error: `Yeni kod üçün ${wait} saniyə gözləyin.` }, 429);
+    }
+    const code = generateCode();
+    await db
+      .prepare(
+        'INSERT OR REPLACE INTO otp_codes (phone, code, expires_at, attempts, created_at) VALUES (?, ?, ?, 0, ?)'
+      )
+      .bind(normalized, code, now + OTP_TTL_MS, now)
+      .run();
+    return json({ sent: true, test_mode: true, demo_code: code });
+  }
+
   // POST /api/auth/register
   if (request.method === 'POST' && path === '/auth/register') {
-    const { name = '', phone = '' } = await request.json().catch(() => ({}));
+    const { name = '', phone = '', code = '' } = await request.json().catch(() => ({}));
     const normalized = normalizePhone(phone);
     if (!name.trim() || normalized.length < 12) {
       return json({ error: 'Zəhmət olmasa adınızı və düzgün mobil nömrəni daxil edin.' }, 400);
@@ -115,6 +180,8 @@ export async function onRequest(context) {
         409
       );
     }
+    const otpError = await checkOtp(db, normalized, code);
+    if (otpError) return json({ error: otpError }, 400);
     const info = await db
       .prepare('INSERT INTO users (phone, name) VALUES (?, ?)')
       .bind(normalized, name.trim())
@@ -128,7 +195,7 @@ export async function onRequest(context) {
 
   // POST /api/auth/login
   if (request.method === 'POST' && path === '/auth/login') {
-    const { phone = '' } = await request.json().catch(() => ({}));
+    const { phone = '', code = '' } = await request.json().catch(() => ({}));
     const normalized = normalizePhone(phone);
     if (normalized.length < 12) {
       return json({ error: 'Zəhmət olmasa düzgün mobil nömrə daxil edin.' }, 400);
@@ -140,6 +207,8 @@ export async function onRequest(context) {
     if (!user) {
       return json({ error: 'Bu nömrə ilə hesab tapılmadı. Əvvəlcə qeydiyyatdan keçin.' }, 404);
     }
+    const otpError = await checkOtp(db, normalized, code);
+    if (otpError) return json({ error: otpError }, 400);
     return json({ user });
   }
 

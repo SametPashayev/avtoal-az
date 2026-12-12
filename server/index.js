@@ -27,9 +27,57 @@ function normalizePhone(raw = '') {
   return digits ? `+${digits}` : '';
 }
 
+const otpStore = new Map();
+
+function checkOtpLocal(phone, code) {
+  const row = otpStore.get(phone);
+  if (!row) return 'Əvvəlcə təsdiq kodu istəyin.';
+  if (Date.now() > row.expires_at) {
+    otpStore.delete(phone);
+    return 'Kodun vaxtı bitib. Yeni kod istəyin.';
+  }
+  if (row.attempts >= 5) {
+    otpStore.delete(phone);
+    return 'Çox səhv cəhd edildi. Yeni kod istəyin.';
+  }
+  if (String(code || '').trim() !== row.code) {
+    row.attempts += 1;
+    return 'Təsdiq kodu yanlışdır.';
+  }
+  otpStore.delete(phone);
+  return null;
+}
+
+// POST /api/auth/send-code (TEST MODE)
+app.post('/api/auth/send-code', (req, res) => {
+  const { phone = '', mode = 'login' } = req.body || {};
+  const normalized = normalizePhone(phone);
+  if (normalized.length < 12) {
+    return res.status(400).json({ error: 'Zəhmət olmasa düzgün mobil nömrə daxil edin.' });
+  }
+  const existing = db.prepare('SELECT id FROM users WHERE phone = ?').get(normalized);
+  if (mode === 'register' && existing) {
+    return res.status(409).json({
+      error: 'Bu nömrə artıq qeydiyyatdan keçib! Eyni nömrə ilə ikinci dəfə qeydiyyat mümkün deyil. Giriş bölməsindən daxil olun.',
+    });
+  }
+  if (mode === 'login' && !existing) {
+    return res.status(404).json({ error: 'Bu nömrə ilə hesab tapılmadı. Əvvəlcə qeydiyyatdan keçin.' });
+  }
+  const prev = otpStore.get(normalized);
+  const now = Date.now();
+  if (prev && now - prev.created_at < 60000) {
+    const wait = Math.ceil((60000 - (now - prev.created_at)) / 1000);
+    return res.status(429).json({ error: `Yeni kod üçün ${wait} saniyə gözləyin.` });
+  }
+  const code = String(1000 + Math.floor(Math.random() * 9000));
+  otpStore.set(normalized, { code, expires_at: now + 300000, attempts: 0, created_at: now });
+  res.json({ sent: true, test_mode: true, demo_code: code });
+});
+
 // POST /api/auth/register
 app.post('/api/auth/register', (req, res) => {
-  const { name = '', phone = '' } = req.body || {};
+  const { name = '', phone = '', code = '' } = req.body || {};
   const normalized = normalizePhone(phone);
   if (!name.trim() || normalized.length < 12) {
     return res.status(400).json({ error: 'Zəhmət olmasa adınızı və düzgün mobil nömrəni daxil edin.' });
@@ -40,6 +88,8 @@ app.post('/api/auth/register', (req, res) => {
       error: 'Bu nömrə artıq qeydiyyatdan keçib! Eyni nömrə ilə ikinci dəfə qeydiyyat mümkün deyil. Giriş bölməsindən daxil olun.',
     });
   }
+  const otpError = checkOtpLocal(normalized, code);
+  if (otpError) return res.status(400).json({ error: otpError });
   const info = db.prepare('INSERT INTO users (phone, name) VALUES (?, ?)').run(normalized, name.trim());
   const user = db.prepare('SELECT id, phone, name FROM users WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json({ user });
@@ -47,7 +97,7 @@ app.post('/api/auth/register', (req, res) => {
 
 // POST /api/auth/login
 app.post('/api/auth/login', (req, res) => {
-  const { phone = '' } = req.body || {};
+  const { phone = '', code = '' } = req.body || {};
   const normalized = normalizePhone(phone);
   if (normalized.length < 12) {
     return res.status(400).json({ error: 'Zəhmət olmasa düzgün mobil nömrə daxil edin.' });
@@ -56,6 +106,8 @@ app.post('/api/auth/login', (req, res) => {
   if (!user) {
     return res.status(404).json({ error: 'Bu nömrə ilə hesab tapılmadı. Əvvəlcə qeydiyyatdan keçin.' });
   }
+  const otpError = checkOtpLocal(normalized, code);
+  if (otpError) return res.status(400).json({ error: otpError });
   res.json({ user });
 });
 
