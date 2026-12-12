@@ -123,7 +123,7 @@ async function handleTelegramUpdate(env, db, update) {
     if (!link || Date.now() - link.created_at > TG_LINK_TTL_MS) {
       await tgCall(env, 'sendMessage', {
         chat_id: chatId,
-        text: 'Salam! Təsdiq kodu almaq üçün AvtoAl.az saytında nömrənizi yazıb "Kodu Telegram-da al" düyməsinə basın.',
+        text: 'Salam! Təsdiq kodu almaq üçün AvtoAl.az saytında nömrənizi yazıb təsdiq düyməsinə basın.',
       });
       return;
     }
@@ -156,7 +156,7 @@ async function handleTelegramUpdate(env, db, update) {
     if (!link || Date.now() - link.created_at > TG_LINK_TTL_MS) {
       await tgCall(env, 'sendMessage', {
         chat_id: chatId,
-        text: 'Sorğunun vaxtı bitib. Saytda yenidən "Kodu Telegram-da al" düyməsinə basın.',
+        text: 'Sorğunun vaxtı bitib. Saytda yenidən təsdiq kodu istəyin.',
         reply_markup: removeKb,
       });
       return;
@@ -326,7 +326,7 @@ export async function onRequest(context) {
         409
       );
     }
-    if (mode === 'login' && !existing) {
+    if ((mode === 'login' || mode === 'reset') && !existing) {
       return json({ error: 'Bu nömrə ilə hesab tapılmadı. Əvvəlcə qeydiyyatdan keçin.' }, 404);
     }
     const prev = await db.prepare('SELECT created_at FROM otp_codes WHERE phone = ?').bind(normalized).first();
@@ -400,6 +400,30 @@ export async function onRequest(context) {
       .bind(info.meta.last_row_id)
       .first();
     return json({ user }, 201);
+  }
+
+  // POST /api/auth/reset-password
+  if (request.method === 'POST' && path === '/auth/reset-password') {
+    const { phone = '', password = '', code = '' } = await request.json().catch(() => ({}));
+    const normalized = normalizePhone(phone);
+    if (!normalized) {
+      return json({ error: 'Zəhmət olmasa düzgün mobil nömrə daxil edin.' }, 400);
+    }
+    if (String(password).length < 6) {
+      return json({ error: 'Şifrə ən azı 6 simvol olmalıdır.' }, 400);
+    }
+    const row = await db.prepare('SELECT id, phone, name FROM users WHERE phone = ?').bind(normalized).first();
+    if (!row) {
+      return json({ error: 'Bu nömrə ilə hesab tapılmadı. Əvvəlcə qeydiyyatdan keçin.' }, 404);
+    }
+    const otpError = await checkOtp(db, normalized, code);
+    if (otpError) return json({ error: otpError }, 400);
+    await db
+      .prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+      .bind(await hashPassword(String(password)), row.id)
+      .run();
+    await db.prepare('DELETE FROM login_fails WHERE phone = ?').bind(normalized).run();
+    return json({ user: row });
   }
 
   // POST /api/auth/login

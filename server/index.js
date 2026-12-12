@@ -80,7 +80,7 @@ app.post('/api/auth/send-code', (req, res) => {
       error: 'Bu nömrə artıq qeydiyyatdan keçib! Eyni nömrə ilə ikinci dəfə qeydiyyat mümkün deyil. Giriş bölməsindən daxil olun.',
     });
   }
-  if (mode === 'login' && !existing) {
+  if ((mode === 'login' || mode === 'reset') && !existing) {
     return res.status(404).json({ error: 'Bu nömrə ilə hesab tapılmadı. Əvvəlcə qeydiyyatdan keçin.' });
   }
   const prev = otpStore.get(normalized);
@@ -117,6 +117,27 @@ app.post('/api/auth/register', (req, res) => {
     .run(normalized, name.trim(), hashPassword(String(password)));
   const user = db.prepare('SELECT id, phone, name FROM users WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json({ user });
+});
+
+// POST /api/auth/reset-password
+app.post('/api/auth/reset-password', (req, res) => {
+  const { phone = '', password = '', code = '' } = req.body || {};
+  const normalized = normalizePhone(phone);
+  if (!normalized) {
+    return res.status(400).json({ error: 'Zəhmət olmasa düzgün mobil nömrə daxil edin.' });
+  }
+  if (String(password).length < 6) {
+    return res.status(400).json({ error: 'Şifrə ən azı 6 simvol olmalıdır.' });
+  }
+  const row = db.prepare('SELECT id, phone, name FROM users WHERE phone = ?').get(normalized);
+  if (!row) {
+    return res.status(404).json({ error: 'Bu nömrə ilə hesab tapılmadı. Əvvəlcə qeydiyyatdan keçin.' });
+  }
+  const otpError = checkOtpLocal(normalized, code);
+  if (otpError) return res.status(400).json({ error: otpError });
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(String(password)), row.id);
+  loginFails.delete(normalized);
+  res.json({ user: row });
 });
 
 // POST /api/auth/login

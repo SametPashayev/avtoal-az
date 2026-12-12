@@ -135,13 +135,14 @@ export default function AuthModal({ onClose, onAuthenticated }) {
 
   const sendCode = (e) => {
     e?.preventDefault();
-    if (!name.trim()) return setError('Zəhmət olmasa adınızı yazın.');
+    const isReset = mode === 'reset';
+    if (!isReset && !name.trim()) return setError('Zəhmət olmasa adınızı yazın.');
     const pErr = phoneError(digits);
     if (pErr) return setError(pErr);
     if (password.length < 6) return setError('Şifrə ən azı 6 simvol olmalıdır.');
     if (password !== password2) return setError('Şifrələr eyni deyil.');
     return run(async () => {
-      const { res, data } = await post('/api/auth/send-code', { phone, mode: 'register' });
+      const { res, data } = await post('/api/auth/send-code', { phone, mode });
       if (!res.ok) {
         setError(data.error || 'Xəta baş verdi.');
         if (res.status === 409) setMode('login');
@@ -157,8 +158,11 @@ export default function AuthModal({ onClose, onAuthenticated }) {
 
   const register = (e) => {
     e.preventDefault();
+    const isReset = mode === 'reset';
     return run(async () => {
-      const { res, data } = await post('/api/auth/register', { name, phone, password, code });
+      const { res, data } = isReset
+        ? await post('/api/auth/reset-password', { phone, password, code })
+        : await post('/api/auth/register', { name, phone, password, code });
       if (!res.ok) return setError(data.error || 'Xəta baş verdi.');
       onAuthenticated(data.user);
       onClose();
@@ -174,8 +178,10 @@ export default function AuthModal({ onClose, onAuthenticated }) {
   };
 
   const isLogin = mode === 'login';
+  const isRegister = mode === 'register';
+  const isReset = mode === 'reset';
   const primaryBtn = `w-full text-white font-extrabold py-3 rounded-xl text-sm cursor-pointer transition disabled:opacity-50 ${
-    isLogin ? 'bg-[#0057FF] hover:bg-[#1D4ED8]' : 'bg-[#FF6B00] hover:bg-[#EA580C]'
+    !isRegister ? 'bg-[#0057FF] hover:bg-[#1D4ED8]' : 'bg-[#FF6B00] hover:bg-[#EA580C]'
   }`;
 
   return (
@@ -188,7 +194,9 @@ export default function AuthModal({ onClose, onAuthenticated }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="bg-[#0A0D14] text-white px-6 py-4 flex items-center justify-between">
-          <h2 className="text-lg font-extrabold">{isLogin ? 'Hesaba Giriş' : 'Qeydiyyat'}</h2>
+          <h2 className="text-lg font-extrabold">
+            {isLogin ? 'Hesaba Giriş' : isReset ? 'Şifrəni Yenilə' : 'Qeydiyyat'}
+          </h2>
           <button
             onClick={onClose}
             className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
@@ -211,8 +219,8 @@ export default function AuthModal({ onClose, onAuthenticated }) {
             type="button"
             onClick={() => switchMode('register')}
             className={`py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
-              !isLogin ? 'bg-white shadow text-[#FF6B00]' : 'text-slate-500'
-            }`}
+              !isRegister ? '' : 'bg-white shadow text-[#FF6B00]'
+            } ${isRegister ? '' : 'text-slate-500'}`}
           >
             <UserPlus className="w-4 h-4" /> Qeydiyyat
           </button>
@@ -238,10 +246,48 @@ export default function AuthModal({ onClose, onAuthenticated }) {
               <button type="submit" disabled={submitting} className={primaryBtn}>
                 {submitting ? 'Yoxlanılır...' : 'Daxil ol'}
               </button>
+              <button
+                type="button"
+                onClick={() => switchMode('reset')}
+                className="w-full text-xs font-semibold text-[#0057FF] hover:underline cursor-pointer"
+              >
+                Şifrəni unutmusunuz?
+              </button>
             </form>
           )}
 
-          {!isLogin && step === 'form' && (
+          {isReset && step === 'form' && (
+            <form onSubmit={sendCode} className="space-y-3">
+              <p className="text-xs text-slate-600">
+                Nömrənizi və yeni şifrəni yazın. Nömrəni Telegram kodu ilə təsdiqlədikdən sonra şifrə yenilənəcək.
+              </p>
+              <PhoneField digits={digits} onChange={setDigits} />
+              <PasswordField
+                value={password}
+                onChange={setPassword}
+                placeholder="Yeni şifrə (ən azı 6 simvol)"
+                autoComplete="new-password"
+              />
+              <PasswordField
+                value={password2}
+                onChange={setPassword2}
+                placeholder="Yeni şifrəni təkrar yazın"
+                autoComplete="new-password"
+              />
+              <button type="submit" disabled={submitting} className={primaryBtn}>
+                {submitting ? 'Göndərilir...' : 'Nömrəni təsdiqlə'}
+              </button>
+              <button
+                type="button"
+                onClick={() => switchMode('login')}
+                className="w-full text-xs font-semibold text-slate-500 hover:text-[#0A0D14] flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> Girişə qayıt
+              </button>
+            </form>
+          )}
+
+          {isRegister && step === 'form' && (
             <form onSubmit={sendCode} className="space-y-3">
               <div className="relative">
                 <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -331,7 +377,7 @@ export default function AuthModal({ onClose, onAuthenticated }) {
               </div>
 
               <button type="submit" disabled={submitting || code.length !== 4} className={primaryBtn}>
-                {submitting ? 'Yoxlanılır...' : 'Qeydiyyatı tamamla'}
+                {submitting ? 'Yoxlanılır...' : isReset ? 'Şifrəni yenilə' : 'Qeydiyyatı tamamla'}
               </button>
 
               <div className="flex items-center justify-between text-xs font-semibold">
