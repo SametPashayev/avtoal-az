@@ -175,7 +175,7 @@ export default function AuthModal({ onClose, onAuthenticated }) {
             </form>
           ) : (
             <form onSubmit={verify} className="space-y-3">
-              {demoCode && (
+              {demoCode ? (
                 <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl p-3 flex gap-2.5">
                   <MessageSquareText className="w-5 h-5 text-[#0057FF] shrink-0 mt-0.5" />
                   <div className="text-sm">
@@ -184,6 +184,13 @@ export default function AuthModal({ onClose, onAuthenticated }) {
                       {phone} nömrəsi üçün kod:{' '}
                       <strong className="text-lg tracking-[0.3em] text-[#0A0D14]">{demoCode}</strong>
                     </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl p-3 flex gap-2.5">
+                  <MessageSquareText className="w-5 h-5 text-[#0057FF] shrink-0 mt-0.5" />
+                  <div className="text-sm text-slate-700">
+                    4 rəqəmli kod <strong className="text-[#0A0D14]">{phone}</strong> nömrəsinə SMS ilə göndərildi.
                   </div>
                 </div>
               )}

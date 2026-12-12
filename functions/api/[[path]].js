@@ -35,6 +35,25 @@ async function checkOtp(db, phone, code) {
   return null;
 }
 
+async function sendSmsTwilio(env, to, text) {
+  const sid = env.TWILIO_ACCOUNT_SID;
+  const auth = btoa(`${sid}:${env.TWILIO_AUTH_TOKEN}`);
+  const body = new URLSearchParams({ To: to, Body: text });
+  if (env.TWILIO_MESSAGING_SERVICE_SID) body.set('MessagingServiceSid', env.TWILIO_MESSAGING_SERVICE_SID);
+  else body.set('From', env.TWILIO_FROM);
+  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+    method: 'POST',
+    headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+  });
+  if (res.ok) return null;
+  const data = await res.json().catch(() => ({}));
+  if (data.code === 21608) {
+    return 'Test hesabı: SMS yalnız Twilio-da təsdiqlənmiş nömrələrə göndərilə bilər.';
+  }
+  return `SMS göndərilmədi (${data.code || res.status}). Bir az sonra yenidən cəhd edin.`;
+}
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -160,6 +179,16 @@ export async function onRequest(context) {
       )
       .bind(normalized, code, now + OTP_TTL_MS, now)
       .run();
+    const smsEnabled =
+      env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && (env.TWILIO_FROM || env.TWILIO_MESSAGING_SERVICE_SID);
+    if (smsEnabled) {
+      const smsError = await sendSmsTwilio(env, normalized, `AvtoAl.az təsdiq kodunuz: ${code}. Kod 5 dəqiqə etibarlıdır.`);
+      if (smsError) {
+        await db.prepare('DELETE FROM otp_codes WHERE phone = ?').bind(normalized).run();
+        return json({ error: smsError }, 502);
+      }
+      return json({ sent: true, test_mode: false });
+    }
     return json({ sent: true, test_mode: true, demo_code: code });
   }
 
