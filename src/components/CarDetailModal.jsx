@@ -11,10 +11,11 @@ import {
   Eye,
   CheckCircle2,
   Calculator,
+  Trash2,
 } from 'lucide-react';
 import { calculateMonthly, downloadInstagramCard, formatMileage, formatPrice } from '../utils/format';
 
-export default function CarDetailModal({ car, onClose, onPromote }) {
+export default function CarDetailModal({ car, onClose, onPromote, onDelete }) {
   const [downPayment, setDownPayment] = useState(
     car.credit_min_down > 0 ? car.credit_min_down : Math.round(car.price * 0.25)
   );
@@ -22,6 +23,7 @@ export default function CarDetailModal({ car, onClose, onPromote }) {
   const [promoting, setPromoting] = useState('');
   const [promoMsg, setPromoMsg] = useState('');
   const [downloadingIg, setDownloadingIg] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const monthly = calculateMonthly(car.price, downPayment, months);
 
@@ -325,6 +327,33 @@ export default function CarDetailModal({ car, onClose, onPromote }) {
                   <span>{promoMsg}</span>
                 </div>
               )}
+
+              <div className="pt-2 border-t border-slate-100">
+                {!confirmDelete ? (
+                  <button
+                    onClick={() => setConfirmDelete(true)}
+                    className="w-full text-xs font-semibold text-slate-500 hover:text-red-600 py-1.5 flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Elanı Sil (Satıldı)</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => onDelete(car.id)}
+                      className="flex-1 bg-red-600 hover:bg-red-700 text-white text-xs font-bold py-2 rounded-xl cursor-pointer"
+                    >
+                      Bəli, Sil
+                    </button>
+                    <button
+                      onClick={() => setConfirmDelete(false)}
+                      className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold py-2 rounded-xl cursor-pointer"
+                    >
+                      Ləğv et
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

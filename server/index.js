@@ -199,6 +199,15 @@ app.get('/api/cars/:id', (req, res) => {
   res.json(enrichCar(updated));
 });
 
+// DELETE /api/cars/:id - remove listing
+app.delete('/api/cars/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const car = db.prepare('SELECT id FROM cars WHERE id = ?').get(id);
+  if (!car) return res.status(404).json({ error: 'Elan tapılmadı' });
+  db.prepare('DELETE FROM cars WHERE id = ?').run(id);
+  res.json({ ok: true, id });
+});
+
 // POST /api/cars - create new car listing (free!)
 app.post('/api/cars', (req, res) => {
   const body = req.body || {};
@@ -293,6 +302,15 @@ app.post('/api/cars/:id/promote', (req, res) => {
 
   const updated = db.prepare('SELECT * FROM cars WHERE id = ?').get(id);
   res.json(enrichCar(updated));
+});
+
+// DELETE /api/cars/:id - remove listing
+app.delete('/api/cars/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const car = db.prepare('SELECT id FROM cars WHERE id = ?').get(id);
+  if (!car) return res.status(404).json({ error: 'Elan tapılmadı' });
+  db.prepare('DELETE FROM cars WHERE id = ?').run(id);
+  res.json({ ok: true, id });
 });
 
 // GET /api/requests - "Mənə Maşın Tap" buyer requests with offers

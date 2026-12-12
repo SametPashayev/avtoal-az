@@ -4,9 +4,12 @@ import HeroSearch from './components/HeroSearch';
 import CarCard from './components/CarCard';
 import CarDetailModal from './components/CarDetailModal';
 import PostCarModal from './components/PostCarModal';
+import CompareModal from './components/CompareModal';
 import ReverseRequestsView from './components/ReverseRequestsView';
 import PricingComparisonView from './components/PricingComparisonView';
-import { Car, SearchX } from 'lucide-react';
+import { Car, SearchX, Scale } from 'lucide-react';
+
+const POPULAR_BRANDS = ['Toyota', 'Hyundai', 'Kia', 'Mercedes', 'BMW', 'BYD', 'Changan', 'LADA (VAZ)'];
 
 const INITIAL_FILTERS = {
   q: '',
@@ -41,6 +44,8 @@ export default function App() {
   const [selectedCar, setSelectedCar] = useState(null);
   const [showPostModal, setShowPostModal] = useState(false);
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+  const [compareIds, setCompareIds] = useState([]);
+  const [showCompareModal, setShowCompareModal] = useState(false);
   const [favorites, setFavorites] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('avtoal_favs') || '[]');
@@ -97,6 +102,23 @@ export default function App() {
     setFavorites((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
+  };
+
+  const toggleCompare = (id) => {
+    setCompareIds((prev) => {
+      if (prev.includes(id)) return prev.filter((item) => item !== id);
+      if (prev.length >= 3) return [...prev.slice(1), id];
+      return [...prev, id];
+    });
+  };
+
+  const handleDeleteCar = async (carId) => {
+    const res = await fetch(`/api/cars/${carId}`, { method: 'DELETE' });
+    if (res.ok) {
+      setSelectedCar(null);
+      setCompareIds((prev) => prev.filter((id) => id !== carId));
+      await Promise.all([fetchCars(), fetchMetaAndRequests()]);
+    }
   };
 
   const handleSelectCar = async (car) => {
@@ -160,6 +182,34 @@ export default function App() {
             />
 
             <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+              {/* Popular Brand Quick Pills */}
+              <div className="mb-5 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-slate-500 mr-1">Populyar:</span>
+                <button
+                  onClick={() => setFilters((p) => ({ ...p, brand: '', models: [] }))}
+                  className={`px-3 py-1 rounded-full text-xs font-bold border transition cursor-pointer ${
+                    !filters.brand
+                      ? 'bg-[#0A0D14] text-white border-[#0A0D14]'
+                      : 'bg-white text-slate-700 border-slate-200 hover:border-[#0057FF]'
+                  }`}
+                >
+                  Hamısı
+                </button>
+                {POPULAR_BRANDS.map((b) => (
+                  <button
+                    key={b}
+                    onClick={() => setFilters((p) => ({ ...p, brand: b, models: [] }))}
+                    className={`px-3 py-1 rounded-full text-xs font-bold border transition cursor-pointer ${
+                      filters.brand === b
+                        ? 'bg-[#0057FF] text-white border-[#0057FF]'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-[#0057FF]'
+                    }`}
+                  >
+                    {b}
+                  </button>
+                ))}
+              </div>
+
               {showFavoritesOnly && (
                 <div className="mb-5 flex items-center justify-between bg-white border border-slate-200 rounded-2xl px-4 py-3">
                   <span className="text-sm font-bold text-[#0A0D14]">
@@ -221,6 +271,8 @@ export default function App() {
                       car={car}
                       isFavorite={favorites.includes(car.id)}
                       onToggleFavorite={toggleFavorite}
+                      isCompared={compareIds.includes(car.id)}
+                      onToggleCompare={toggleCompare}
                       onSelect={handleSelectCar}
                     />
                   ))}
@@ -270,7 +322,37 @@ export default function App() {
           car={selectedCar}
           onClose={() => setSelectedCar(null)}
           onPromote={handlePromote}
+          onDelete={handleDeleteCar}
         />
+      )}
+
+      {showCompareModal && (
+        <CompareModal
+          cars={cars.filter((c) => compareIds.includes(c.id))}
+          onClose={() => setShowCompareModal(false)}
+          onRemove={(id) => setCompareIds((prev) => prev.filter((x) => x !== id))}
+        />
+      )}
+
+      {compareIds.length > 0 && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 bg-[#0A0D14] text-white px-5 py-3 rounded-2xl shadow-2xl border border-white/15 flex items-center gap-4">
+          <div className="flex items-center gap-2 text-sm font-bold">
+            <Scale className="w-4 h-4 text-[#FF6B00]" />
+            <span>{compareIds.length} maşın seçildi</span>
+          </div>
+          <button
+            onClick={() => setShowCompareModal(true)}
+            className="bg-[#0057FF] hover:bg-[#1D4ED8] text-white text-xs font-extrabold px-4 py-2 rounded-xl cursor-pointer transition"
+          >
+            Müqayisə Et
+          </button>
+          <button
+            onClick={() => setCompareIds([])}
+            className="text-xs text-slate-400 hover:text-white cursor-pointer"
+          >
+            Təmizlə
+          </button>
+        </div>
       )}
 
       {showPostModal && (

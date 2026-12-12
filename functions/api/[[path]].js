@@ -81,7 +81,7 @@ export async function onRequest(context) {
     return new Response(null, {
       headers: {
         'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+        'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
         'Access-Control-Allow-Headers': 'Content-Type',
       },
     });
@@ -261,6 +261,16 @@ export async function onRequest(context) {
     return json(await enrichCar(db, updated));
   }
 
+  // DELETE /api/cars/:id
+  const carDeleteMatch = path.match(/^\/cars\/(\d+)$/);
+  if (request.method === 'DELETE' && carDeleteMatch) {
+    const id = Number(carDeleteMatch[1]);
+    const car = await db.prepare('SELECT id FROM cars WHERE id = ?').bind(id).first();
+    if (!car) return json({ error: 'Elan tapılmadı' }, 404);
+    await db.prepare('DELETE FROM cars WHERE id = ?').bind(id).run();
+    return json({ ok: true, id });
+  }
+
   // POST /api/cars
   if (request.method === 'POST' && path === '/cars') {
     const body = await request.json().catch(() => ({}));
@@ -350,6 +360,16 @@ export async function onRequest(context) {
 
     const updated = await db.prepare('SELECT * FROM cars WHERE id = ?').bind(id).first();
     return json(await enrichCar(db, updated));
+  }
+
+  // DELETE /api/cars/:id
+  const carDeleteMatch = path.match(/^\/cars\/(\d+)$/);
+  if (request.method === 'DELETE' && carDeleteMatch) {
+    const id = Number(carDeleteMatch[1]);
+    const car = await db.prepare('SELECT id FROM cars WHERE id = ?').bind(id).first();
+    if (!car) return json({ error: 'Elan tapılmadı' }, 404);
+    await db.prepare('DELETE FROM cars WHERE id = ?').bind(id).run();
+    return json({ ok: true, id });
   }
 
   // GET /api/requests

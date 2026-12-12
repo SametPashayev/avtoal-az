@@ -1,7 +1,14 @@
-import { Heart, ShieldCheck, Flame, Crown, Zap, MapPin } from 'lucide-react';
+import { Heart, ShieldCheck, Flame, Crown, Zap, MapPin, Scale } from 'lucide-react';
 import { formatMileage, formatPrice } from '../utils/format';
 
-export default function CarCard({ car, isFavorite, onToggleFavorite, onSelect }) {
+export default function CarCard({
+  car,
+  isFavorite,
+  onToggleFavorite,
+  isCompared,
+  onToggleCompare,
+  onSelect,
+}) {
   const isCheap = car.price_badge === 'cheap';
   const isNormal = car.price_badge === 'normal';
 
@@ -45,21 +52,37 @@ export default function CarCard({ car, isFavorite, onToggleFavorite, onSelect })
           )}
         </div>
 
-        {/* Favorite Button */}
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleFavorite(car.id);
-          }}
-          aria-label="Seçilmişlərə əlavə et"
-          className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-white/90 hover:bg-white flex items-center justify-center shadow transition cursor-pointer"
-        >
-          <Heart
-            className={`w-4 h-4 ${
-              isFavorite ? 'fill-[#FF6B00] text-[#FF6B00]' : 'text-[#0A0D14]'
+        {/* Favorite & Compare Buttons */}
+        <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleCompare(car.id);
+            }}
+            title="Müqayisəyə əlavə et"
+            className={`w-8 h-8 rounded-full flex items-center justify-center shadow transition cursor-pointer ${
+              isCompared
+                ? 'bg-[#0057FF] text-white'
+                : 'bg-white/90 hover:bg-white text-[#0A0D14]'
             }`}
-          />
-        </button>
+          >
+            <Scale className="w-4 h-4" />
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFavorite(car.id);
+            }}
+            aria-label="Seçilmişlərə əlavə et"
+            className="w-8 h-8 rounded-full bg-white/90 hover:bg-white flex items-center justify-center shadow transition cursor-pointer"
+          >
+            <Heart
+              className={`w-4 h-4 ${
+                isFavorite ? 'fill-[#FF6B00] text-[#FF6B00]' : 'text-[#0A0D14]'
+              }`}
+            />
+          </button>
+        </div>
 
         {/* Bottom-left Market Price Badge */}
         <div className="absolute bottom-2.5 left-2.5">
