@@ -261,16 +261,6 @@ export async function onRequest(context) {
     return json(await enrichCar(db, updated));
   }
 
-  // DELETE /api/cars/:id
-  const carDeleteMatch = path.match(/^\/cars\/(\d+)$/);
-  if (request.method === 'DELETE' && carDeleteMatch) {
-    const id = Number(carDeleteMatch[1]);
-    const car = await db.prepare('SELECT id FROM cars WHERE id = ?').bind(id).first();
-    if (!car) return json({ error: 'Elan tapılmadı' }, 404);
-    await db.prepare('DELETE FROM cars WHERE id = ?').bind(id).run();
-    return json({ ok: true, id });
-  }
-
   // POST /api/cars
   if (request.method === 'POST' && path === '/cars') {
     const body = await request.json().catch(() => ({}));
