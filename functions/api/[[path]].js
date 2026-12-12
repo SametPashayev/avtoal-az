@@ -54,6 +54,113 @@ async function sendSmsTwilio(env, to, text) {
   return `SMS göndərilmədi (${data.code || res.status}). Bir az sonra yenidən cəhd edin.`;
 }
 
+const TELEGRAM_BOT_USERNAME = 'AvtoAlKodBot';
+const TG_LINK_TTL_MS = 15 * 60 * 1000;
+
+async function tgCall(env, method, payload) {
+  const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return res.json().catch(() => ({}));
+}
+
+async function tgWebhookSecret(env) {
+  const data = new TextEncoder().encode(`avtoal:${env.TELEGRAM_BOT_TOKEN}`);
+  const hash = await crypto.subtle.digest('SHA-256', data);
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
+}
+
+function randomToken() {
+  const buf = new Uint8Array(12);
+  crypto.getRandomValues(buf);
+  return [...buf].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function handleTelegramUpdate(env, db, update) {
+  const msg = update.message;
+  if (!msg || !msg.chat) return;
+  const chatId = msg.chat.id;
+
+  if (typeof msg.text === 'string' && msg.text.startsWith('/start')) {
+    const token = msg.text.split(' ')[1] || '';
+    const link = token
+      ? await db.prepare('SELECT * FROM tg_links WHERE token = ?').bind(token).first()
+      : null;
+    if (!link || Date.now() - link.created_at > TG_LINK_TTL_MS) {
+      await tgCall(env, 'sendMessage', {
+        chat_id: chatId,
+        text: 'Salam! Təsdiq kodu almaq üçün AvtoAl.az saytında nömrənizi yazıb "Kodu Telegram-da al" düyməsinə basın.',
+      });
+      return;
+    }
+    await db.prepare('UPDATE tg_links SET chat_id = ? WHERE token = ?').bind(chatId, token).run();
+    await tgCall(env, 'sendMessage', {
+      chat_id: chatId,
+      text: 'Nömrənizi təsdiqləmək üçün aşağıdakı "📱 Nömrəmi paylaş" düyməsinə basın.',
+      reply_markup: {
+        keyboard: [[{ text: '📱 Nömrəmi paylaş', request_contact: true }]],
+        resize_keyboard: true,
+        one_time_keyboard: true,
+      },
+    });
+    return;
+  }
+
+  if (msg.contact) {
+    const removeKb = { remove_keyboard: true };
+    if (!msg.from || msg.contact.user_id !== msg.from.id) {
+      await tgCall(env, 'sendMessage', {
+        chat_id: chatId,
+        text: 'Zəhmət olmasa başqasının yox, öz nömrənizi "📱 Nömrəmi paylaş" düyməsi ilə göndərin.',
+      });
+      return;
+    }
+    const link = await db
+      .prepare('SELECT * FROM tg_links WHERE chat_id = ? ORDER BY created_at DESC LIMIT 1')
+      .bind(chatId)
+      .first();
+    if (!link || Date.now() - link.created_at > TG_LINK_TTL_MS) {
+      await tgCall(env, 'sendMessage', {
+        chat_id: chatId,
+        text: 'Sorğunun vaxtı bitib. Saytda yenidən "Kodu Telegram-da al" düyməsinə basın.',
+        reply_markup: removeKb,
+      });
+      return;
+    }
+    const sharedPhone = normalizePhone(msg.contact.phone_number);
+    if (sharedPhone !== link.phone) {
+      await tgCall(env, 'sendMessage', {
+        chat_id: chatId,
+        text: `Telegram nömrəniz (${sharedPhone}) saytda yazdığınız nömrə (${link.phone}) ilə uyğun gəlmir. Saytda Telegram-dakı nömrənizi yazın.`,
+        reply_markup: removeKb,
+      });
+      return;
+    }
+    const now = Date.now();
+    const prev = await db.prepare('SELECT * FROM otp_codes WHERE phone = ?').bind(link.phone).first();
+    let code;
+    if (prev && now - prev.created_at < OTP_RESEND_MS && now < prev.expires_at) {
+      code = prev.code;
+    } else {
+      code = generateCode();
+      await db
+        .prepare(
+          'INSERT OR REPLACE INTO otp_codes (phone, code, expires_at, attempts, created_at) VALUES (?, ?, ?, 0, ?)'
+        )
+        .bind(link.phone, code, now + OTP_TTL_MS, now)
+        .run();
+    }
+    await db.prepare('DELETE FROM tg_links WHERE token = ?').bind(link.token).run();
+    await tgCall(env, 'sendMessage', {
+      chat_id: chatId,
+      text: `AvtoAl.az təsdiq kodunuz: ${code}\nKod 5 dəqiqə etibarlıdır. Bu kodu heç kimə deməyin.`,
+      reply_markup: removeKb,
+    });
+  }
+}
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -146,6 +253,30 @@ export async function onRequest(context) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api/, '');
 
+  // POST /api/telegram/webhook (called by Telegram)
+  if (request.method === 'POST' && path === '/telegram/webhook') {
+    if (!env.TELEGRAM_BOT_TOKEN) return json({ ok: false }, 404);
+    const secret = await tgWebhookSecret(env);
+    if (request.headers.get('X-Telegram-Bot-Api-Secret-Token') !== secret) {
+      return json({ ok: false }, 403);
+    }
+    const update = await request.json().catch(() => ({}));
+    await handleTelegramUpdate(env, db, update);
+    return json({ ok: true });
+  }
+
+  // GET /api/telegram/setup (registers webhook with Telegram)
+  if (request.method === 'GET' && path === '/telegram/setup') {
+    if (!env.TELEGRAM_BOT_TOKEN) return json({ ok: false, error: 'TELEGRAM_BOT_TOKEN təyin edilməyib.' }, 400);
+    const result = await tgCall(env, 'setWebhook', {
+      url: `${url.origin}/api/telegram/webhook`,
+      secret_token: await tgWebhookSecret(env),
+      allowed_updates: ['message'],
+      drop_pending_updates: true,
+    });
+    return json({ ok: !!result.ok, description: result.description || '' });
+  }
+
   // POST /api/auth/send-code  (TEST MODE: code is returned in response, no real SMS)
   if (request.method === 'POST' && path === '/auth/send-code') {
     const { phone = '', mode = 'login' } = await request.json().catch(() => ({}));
@@ -168,6 +299,19 @@ export async function onRequest(context) {
     }
     const prev = await db.prepare('SELECT created_at FROM otp_codes WHERE phone = ?').bind(normalized).first();
     const now = Date.now();
+    if (env.TELEGRAM_BOT_TOKEN) {
+      await db.prepare('DELETE FROM tg_links WHERE created_at < ?').bind(now - TG_LINK_TTL_MS).run();
+      const token = randomToken();
+      await db
+        .prepare('INSERT INTO tg_links (token, phone, created_at) VALUES (?, ?, ?)')
+        .bind(token, normalized, now)
+        .run();
+      return json({
+        sent: true,
+        channel: 'telegram',
+        bot_url: `https://t.me/${TELEGRAM_BOT_USERNAME}?start=${token}`,
+      });
+    }
     if (prev && now - prev.created_at < OTP_RESEND_MS) {
       const wait = Math.ceil((OTP_RESEND_MS - (now - prev.created_at)) / 1000);
       return json({ error: `Yeni kod üçün ${wait} saniyə gözləyin.` }, 429);

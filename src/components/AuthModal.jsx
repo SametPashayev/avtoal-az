@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { X, Phone, User, AlertTriangle, LogIn, UserPlus, KeyRound, MessageSquareText, ArrowLeft } from 'lucide-react';
+import { X, Phone, User, AlertTriangle, LogIn, UserPlus, KeyRound, MessageSquareText, ArrowLeft, Send } from 'lucide-react';
 
 export default function AuthModal({ onClose, onAuthenticated }) {
   const [mode, setMode] = useState('login');
@@ -8,6 +8,7 @@ export default function AuthModal({ onClose, onAuthenticated }) {
   const [phone, setPhone] = useState('+994 ');
   const [code, setCode] = useState('');
   const [demoCode, setDemoCode] = useState('');
+  const [botUrl, setBotUrl] = useState('');
   const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -44,6 +45,7 @@ export default function AuthModal({ onClose, onAuthenticated }) {
         return;
       }
       setDemoCode(data.demo_code || '');
+      setBotUrl(data.bot_url || '');
       setCode('');
       setStep('code');
       setCooldown(60);
@@ -167,7 +169,7 @@ export default function AuthModal({ onClose, onAuthenticated }) {
                   mode === 'login' ? 'bg-[#0057FF] hover:bg-[#1D4ED8]' : 'bg-[#FF6B00] hover:bg-[#EA580C]'
                 }`}
               >
-                {submitting ? 'Göndərilir...' : 'Təsdiq kodu göndər'}
+                {submitting ? 'Göndərilir...' : 'Kodu Telegram-da al'}
               </button>
               <p className="text-xs text-slate-500 text-center">
                 Hər mobil nömrə ilə yalnız <strong>bir dəfə</strong> qeydiyyat mümkündür.
@@ -175,7 +177,26 @@ export default function AuthModal({ onClose, onAuthenticated }) {
             </form>
           ) : (
             <form onSubmit={verify} className="space-y-3">
-              {demoCode ? (
+              {botUrl ? (
+                <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl p-3.5 space-y-2.5">
+                  <div className="text-sm text-slate-700">
+                    <div className="font-bold text-[#0057FF] mb-1">Kodu Telegram-da alın</div>
+                    1. Aşağıdakı düymə ilə botu açın və <strong>Start</strong> basın.
+                    <br />
+                    2. Botda <strong>"📱 Nömrəmi paylaş"</strong> düyməsinə basın.
+                    <br />
+                    3. Bot göndərdiyi 4 rəqəmli kodu buraya yazın.
+                  </div>
+                  <a
+                    href={botUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full bg-[#229ED9] hover:bg-[#1C8BC0] text-white font-extrabold py-2.5 rounded-xl text-sm flex items-center justify-center gap-2 transition"
+                  >
+                    <Send className="w-4 h-4" /> Telegram-da botu aç
+                  </a>
+                </div>
+              ) : demoCode ? (
                 <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl p-3 flex gap-2.5">
                   <MessageSquareText className="w-5 h-5 text-[#0057FF] shrink-0 mt-0.5" />
                   <div className="text-sm">

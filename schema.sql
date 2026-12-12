@@ -61,6 +61,13 @@ CREATE TABLE IF NOT EXISTS otp_codes (
   created_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS tg_links (
+  token TEXT PRIMARY KEY,
+  phone TEXT NOT NULL,
+  chat_id INTEGER,
+  created_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS buyer_offers (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   request_id INTEGER NOT NULL,
