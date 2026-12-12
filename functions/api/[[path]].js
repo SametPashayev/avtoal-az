@@ -1,3 +1,11 @@
+function normalizePhone(raw = '') {
+  const digits = String(raw).replace(/\D/g, '');
+  if (digits.startsWith('994') && digits.length === 12) return `+${digits}`;
+  if (digits.startsWith('0') && digits.length === 10) return `+994${digits.slice(1)}`;
+  if (digits.length === 9) return `+994${digits}`;
+  return digits ? `+${digits}` : '';
+}
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -89,6 +97,51 @@ export async function onRequest(context) {
 
   const url = new URL(request.url);
   const path = url.pathname.replace(/^\/api/, '');
+
+  // POST /api/auth/register
+  if (request.method === 'POST' && path === '/auth/register') {
+    const { name = '', phone = '' } = await request.json().catch(() => ({}));
+    const normalized = normalizePhone(phone);
+    if (!name.trim() || normalized.length < 12) {
+      return json({ error: 'Zəhmət olmasa adınızı və düzgün mobil nömrəni daxil edin.' }, 400);
+    }
+    const existing = await db.prepare('SELECT id FROM users WHERE phone = ?').bind(normalized).first();
+    if (existing) {
+      return json(
+        {
+          error:
+            'Bu nömrə artıq qeydiyyatdan keçib! Eyni nömrə ilə ikinci dəfə qeydiyyat mümkün deyil. Giriş bölməsindən daxil olun.',
+        },
+        409
+      );
+    }
+    const info = await db
+      .prepare('INSERT INTO users (phone, name) VALUES (?, ?)')
+      .bind(normalized, name.trim())
+      .run();
+    const user = await db
+      .prepare('SELECT id, phone, name FROM users WHERE id = ?')
+      .bind(info.meta.last_row_id)
+      .first();
+    return json({ user }, 201);
+  }
+
+  // POST /api/auth/login
+  if (request.method === 'POST' && path === '/auth/login') {
+    const { phone = '' } = await request.json().catch(() => ({}));
+    const normalized = normalizePhone(phone);
+    if (normalized.length < 12) {
+      return json({ error: 'Zəhmət olmasa düzgün mobil nömrə daxil edin.' }, 400);
+    }
+    const user = await db
+      .prepare('SELECT id, phone, name FROM users WHERE phone = ?')
+      .bind(normalized)
+      .first();
+    if (!user) {
+      return json({ error: 'Bu nömrə ilə hesab tapılmadı. Əvvəlcə qeydiyyatdan keçin.' }, 404);
+    }
+    return json({ user });
+  }
 
   // GET /api/meta
   if (request.method === 'GET' && path === '/meta') {

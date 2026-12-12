@@ -1,4 +1,4 @@
-import { Car, Heart, Plus, SearchCheck, BadgePercent } from 'lucide-react';
+import { Car, Heart, Plus, SearchCheck, BadgePercent, UserCircle2, LogOut } from 'lucide-react';
 
 export default function Navbar({
   activeTab,
@@ -8,6 +8,9 @@ export default function Navbar({
   setShowFavoritesOnly,
   requestsCount,
   onOpenPostModal,
+  user,
+  onOpenAuth,
+  onLogout,
 }) {
   return (
     <header className="sticky top-0 z-40 bg-[#0A0D14] text-white border-b border-white/10 shadow-lg">
@@ -115,6 +118,28 @@ export default function Navbar({
               </span>
             )}
           </button>
+
+          {user ? (
+            <div className="flex items-center gap-1.5 bg-white/5 border border-white/15 rounded-xl pl-3 pr-1 py-1">
+              <UserCircle2 className="w-4 h-4 text-[#3B82F6]" />
+              <span className="hidden sm:inline text-sm font-semibold max-w-[110px] truncate">{user.name}</span>
+              <button
+                onClick={onLogout}
+                title="Çıxış"
+                className="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
+              >
+                <LogOut className="w-4 h-4 text-slate-300" />
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={onOpenAuth}
+              className="bg-white/5 hover:bg-white/10 border border-white/15 text-white font-semibold px-3.5 py-2.5 rounded-xl text-sm flex items-center gap-1.5 cursor-pointer"
+            >
+              <UserCircle2 className="w-4 h-4" />
+              <span className="hidden sm:inline">Giriş</span>
+            </button>
+          )}
 
           <button
             onClick={onOpenPostModal}

@@ -5,6 +5,7 @@ import CarCard from './components/CarCard';
 import CarDetailModal from './components/CarDetailModal';
 import PostCarModal from './components/PostCarModal';
 import CompareModal from './components/CompareModal';
+import AuthModal from './components/AuthModal';
 import ReverseRequestsView from './components/ReverseRequestsView';
 import PricingComparisonView from './components/PricingComparisonView';
 import { Car, SearchX, Scale } from 'lucide-react';
@@ -45,6 +46,24 @@ export default function App() {
   const [showPostModal, setShowPostModal] = useState(false);
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [compareIds, setCompareIds] = useState([]);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [user, setUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('avtoal_user') || 'null');
+    } catch {
+      return null;
+    }
+  });
+
+  useEffect(() => {
+    if (user) localStorage.setItem('avtoal_user', JSON.stringify(user));
+    else localStorage.removeItem('avtoal_user');
+  }, [user]);
+
+  const openPostModal = () => {
+    if (!user) setShowAuthModal(true);
+    else setShowPostModal(true);
+  };
   const [showCompareModal, setShowCompareModal] = useState(false);
   const [favorites, setFavorites] = useState(() => {
     try {
@@ -163,7 +182,10 @@ export default function App() {
         showFavoritesOnly={showFavoritesOnly}
         setShowFavoritesOnly={setShowFavoritesOnly}
         requestsCount={requests.length}
-        onOpenPostModal={() => setShowPostModal(true)}
+        onOpenPostModal={openPostModal}
+        user={user}
+        onOpenAuth={() => setShowAuthModal(true)}
+        onLogout={() => setUser(null)}
       />
 
       <main className="flex-1">
@@ -287,7 +309,7 @@ export default function App() {
         )}
 
         {activeTab === 'pricing' && (
-          <PricingComparisonView onOpenPostModal={() => setShowPostModal(true)} />
+          <PricingComparisonView onOpenPostModal={openPostModal} />
         )}
       </main>
 
@@ -359,6 +381,14 @@ export default function App() {
         <PostCarModal
           onClose={() => setShowPostModal(false)}
           onCreated={handleCreatedCar}
+          user={user}
+        />
+      )}
+
+      {showAuthModal && (
+        <AuthModal
+          onClose={() => setShowAuthModal(false)}
+          onAuthenticated={(u) => setUser(u)}
         />
       )}
     </div>

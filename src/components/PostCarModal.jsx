@@ -12,7 +12,7 @@ const PRESET_IMAGES = [
   { label: 'Mercedes / Biznes', url: '/cars/mercedes_e.jpg' },
 ];
 
-export default function PostCarModal({ onClose, onCreated }) {
+export default function PostCarModal({ onClose, onCreated, user }) {
   const [form, setForm] = useState({
     brand: 'Toyota',
     model: '',
@@ -30,9 +30,9 @@ export default function PostCarModal({ onClose, onCreated }) {
     credit_available: false,
     credit_min_down: '',
     barter_available: false,
-    seller_name: '',
+    seller_name: user?.name || '',
     seller_type: 'Şəxsi',
-    seller_phone: '+994 ',
+    seller_phone: user?.phone || '+994 ',
     description: '',
     image_url: '/cars/camry.jpg',
     image_base64: '',

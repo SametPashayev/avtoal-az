@@ -19,6 +19,46 @@ app.use(express.json({ limit: '10mb' }));
 app.use('/cars', express.static(path.join(publicDir, 'cars')));
 app.use('/uploads', express.static(uploadsDir));
 
+function normalizePhone(raw = '') {
+  const digits = String(raw).replace(/\D/g, '');
+  if (digits.startsWith('994') && digits.length === 12) return `+${digits}`;
+  if (digits.startsWith('0') && digits.length === 10) return `+994${digits.slice(1)}`;
+  if (digits.length === 9) return `+994${digits}`;
+  return digits ? `+${digits}` : '';
+}
+
+// POST /api/auth/register
+app.post('/api/auth/register', (req, res) => {
+  const { name = '', phone = '' } = req.body || {};
+  const normalized = normalizePhone(phone);
+  if (!name.trim() || normalized.length < 12) {
+    return res.status(400).json({ error: 'Zəhmət olmasa adınızı və düzgün mobil nömrəni daxil edin.' });
+  }
+  const existing = db.prepare('SELECT id FROM users WHERE phone = ?').get(normalized);
+  if (existing) {
+    return res.status(409).json({
+      error: 'Bu nömrə artıq qeydiyyatdan keçib! Eyni nömrə ilə ikinci dəfə qeydiyyat mümkün deyil. Giriş bölməsindən daxil olun.',
+    });
+  }
+  const info = db.prepare('INSERT INTO users (phone, name) VALUES (?, ?)').run(normalized, name.trim());
+  const user = db.prepare('SELECT id, phone, name FROM users WHERE id = ?').get(info.lastInsertRowid);
+  res.status(201).json({ user });
+});
+
+// POST /api/auth/login
+app.post('/api/auth/login', (req, res) => {
+  const { phone = '' } = req.body || {};
+  const normalized = normalizePhone(phone);
+  if (normalized.length < 12) {
+    return res.status(400).json({ error: 'Zəhmət olmasa düzgün mobil nömrə daxil edin.' });
+  }
+  const user = db.prepare('SELECT id, phone, name FROM users WHERE phone = ?').get(normalized);
+  if (!user) {
+    return res.status(404).json({ error: 'Bu nömrə ilə hesab tapılmadı. Əvvəlcə qeydiyyatdan keçin.' });
+  }
+  res.json({ user });
+});
+
 // GET /api/meta - filter metadata & counts
 app.get('/api/meta', (req, res) => {
   const brands = db.prepare('SELECT DISTINCT brand FROM cars ORDER BY brand').all().map((r) => r.brand);
