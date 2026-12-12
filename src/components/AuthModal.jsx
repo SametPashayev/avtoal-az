@@ -1,17 +1,97 @@
 import { useEffect, useState } from 'react';
-import { X, Phone, User, AlertTriangle, LogIn, UserPlus, KeyRound, MessageSquareText, ArrowLeft, Send } from 'lucide-react';
+import {
+  X,
+  User,
+  AlertTriangle,
+  LogIn,
+  UserPlus,
+  KeyRound,
+  MessageSquareText,
+  ArrowLeft,
+  Send,
+  Lock,
+  Eye,
+  EyeOff,
+} from 'lucide-react';
+
+const AZ_OPERATOR_CODES = ['10', '50', '51', '55', '60', '70', '77', '99'];
+
+function formatPhone(digits) {
+  return [digits.slice(0, 2), digits.slice(2, 5), digits.slice(5, 7), digits.slice(7, 9)]
+    .filter(Boolean)
+    .join(' ');
+}
+
+function phoneError(digits) {
+  if (digits.length !== 9) return 'Mobil nömrə 9 rəqəmdən ibarət olmalıdır (məs: 55 304 15 28).';
+  if (!AZ_OPERATOR_CODES.includes(digits.slice(0, 2))) {
+    return 'Nömrə 10, 50, 51, 55, 60, 70, 77 və ya 99 ilə başlamalıdır.';
+  }
+  return '';
+}
+
+function PhoneField({ digits, onChange }) {
+  return (
+    <div className="flex items-stretch rounded-xl border border-slate-200 bg-slate-50 focus-within:bg-white focus-within:border-[#0057FF] overflow-hidden">
+      <span className="px-3.5 flex items-center text-sm font-bold text-[#0A0D14] bg-slate-100 border-r border-slate-200 select-none">
+        +994
+      </span>
+      <input
+        required
+        type="tel"
+        inputMode="numeric"
+        autoComplete="tel-national"
+        value={formatPhone(digits)}
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 9))}
+        placeholder="55 304 15 28"
+        maxLength={12}
+        className="flex-1 min-w-0 px-3 py-3 bg-transparent focus:outline-none text-sm font-semibold tracking-wide"
+      />
+    </div>
+  );
+}
+
+function PasswordField({ value, onChange, placeholder, autoComplete }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+      <input
+        required
+        type={show ? 'text' : 'password'}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        className="w-full pl-10 pr-10 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#0057FF] focus:outline-none text-sm font-medium"
+      />
+      <button
+        type="button"
+        onClick={() => setShow((s) => !s)}
+        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0A0D14] cursor-pointer"
+        title={show ? 'Şifrəni gizlət' : 'Şifrəni göstər'}
+      >
+        {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+      </button>
+    </div>
+  );
+}
 
 export default function AuthModal({ onClose, onAuthenticated }) {
   const [mode, setMode] = useState('login');
-  const [step, setStep] = useState('phone');
+  const [step, setStep] = useState('form');
   const [name, setName] = useState('');
-  const [phone, setPhone] = useState('+994 ');
+  const [digits, setDigits] = useState('');
+  const [password, setPassword] = useState('');
+  const [password2, setPassword2] = useState('');
   const [code, setCode] = useState('');
   const [demoCode, setDemoCode] = useState('');
   const [botUrl, setBotUrl] = useState('');
   const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const phone = `+994${digits}`;
 
   useEffect(() => {
     if (cooldown <= 0) return undefined;
@@ -29,16 +109,39 @@ export default function AuthModal({ onClose, onAuthenticated }) {
     return { res, data };
   };
 
-  const sendCode = async (e) => {
-    e?.preventDefault();
+  const run = async (fn) => {
     setError('');
-    if (mode === 'register' && !name.trim()) {
-      setError('Zəhmət olmasa adınızı yazın.');
-      return;
-    }
     setSubmitting(true);
     try {
-      const { res, data } = await post('/api/auth/send-code', { phone, mode });
+      await fn();
+    } catch {
+      setError('Serverə qoşulmaq mümkün olmadı.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const login = (e) => {
+    e.preventDefault();
+    const pErr = phoneError(digits);
+    if (pErr) return setError(pErr);
+    return run(async () => {
+      const { res, data } = await post('/api/auth/login', { phone, password });
+      if (!res.ok) return setError(data.error || 'Xəta baş verdi.');
+      onAuthenticated(data.user);
+      onClose();
+    });
+  };
+
+  const sendCode = (e) => {
+    e?.preventDefault();
+    if (!name.trim()) return setError('Zəhmət olmasa adınızı yazın.');
+    const pErr = phoneError(digits);
+    if (pErr) return setError(pErr);
+    if (password.length < 6) return setError('Şifrə ən azı 6 simvol olmalıdır.');
+    if (password !== password2) return setError('Şifrələr eyni deyil.');
+    return run(async () => {
+      const { res, data } = await post('/api/auth/send-code', { phone, mode: 'register' });
       if (!res.ok) {
         setError(data.error || 'Xəta baş verdi.');
         if (res.status === 409) setMode('login');
@@ -49,42 +152,31 @@ export default function AuthModal({ onClose, onAuthenticated }) {
       setCode('');
       setStep('code');
       setCooldown(60);
-    } catch {
-      setError('Serverə qoşulmaq mümkün olmadı.');
-    } finally {
-      setSubmitting(false);
-    }
+    });
   };
 
-  const verify = async (e) => {
+  const register = (e) => {
     e.preventDefault();
-    setError('');
-    setSubmitting(true);
-    try {
-      const body = mode === 'register' ? { name, phone, code } : { phone, code };
-      const { res, data } = await post(`/api/auth/${mode}`, body);
-      if (!res.ok) {
-        setError(data.error || 'Xəta baş verdi.');
-        return;
-      }
+    return run(async () => {
+      const { res, data } = await post('/api/auth/register', { name, phone, password, code });
+      if (!res.ok) return setError(data.error || 'Xəta baş verdi.');
       onAuthenticated(data.user);
       onClose();
-    } catch {
-      setError('Serverə qoşulmaq mümkün olmadı.');
-    } finally {
-      setSubmitting(false);
-    }
+    });
   };
 
   const switchMode = (m) => {
     setMode(m);
-    setStep('phone');
+    setStep('form');
     setError('');
-    setDemoCode('');
+    setPassword('');
+    setPassword2('');
   };
 
-  const inputCls =
-    'w-full pl-10 pr-3 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#0057FF] focus:outline-none text-sm font-medium';
+  const isLogin = mode === 'login';
+  const primaryBtn = `w-full text-white font-extrabold py-3 rounded-xl text-sm cursor-pointer transition disabled:opacity-50 ${
+    isLogin ? 'bg-[#0057FF] hover:bg-[#1D4ED8]' : 'bg-[#FF6B00] hover:bg-[#EA580C]'
+  }`;
 
   return (
     <div
@@ -96,9 +188,7 @@ export default function AuthModal({ onClose, onAuthenticated }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="bg-[#0A0D14] text-white px-6 py-4 flex items-center justify-between">
-          <h2 className="text-lg font-extrabold">
-            {mode === 'login' ? 'Nömrə ilə Giriş' : 'Nömrə ilə Qeydiyyat'}
-          </h2>
+          <h2 className="text-lg font-extrabold">{isLogin ? 'Hesaba Giriş' : 'Qeydiyyat'}</h2>
           <button
             onClick={onClose}
             className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
@@ -112,7 +202,7 @@ export default function AuthModal({ onClose, onAuthenticated }) {
             type="button"
             onClick={() => switchMode('login')}
             className={`py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
-              mode === 'login' ? 'bg-white shadow text-[#0057FF]' : 'text-slate-500'
+              isLogin ? 'bg-white shadow text-[#0057FF]' : 'text-slate-500'
             }`}
           >
             <LogIn className="w-4 h-4" /> Giriş
@@ -121,7 +211,7 @@ export default function AuthModal({ onClose, onAuthenticated }) {
             type="button"
             onClick={() => switchMode('register')}
             className={`py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
-              mode === 'register' ? 'bg-white shadow text-[#FF6B00]' : 'text-slate-500'
+              !isLogin ? 'bg-white shadow text-[#FF6B00]' : 'text-slate-500'
             }`}
           >
             <UserPlus className="w-4 h-4" /> Qeydiyyat
@@ -136,47 +226,58 @@ export default function AuthModal({ onClose, onAuthenticated }) {
             </div>
           )}
 
-          {step === 'phone' ? (
+          {isLogin && (
+            <form onSubmit={login} className="space-y-3">
+              <PhoneField digits={digits} onChange={setDigits} />
+              <PasswordField
+                value={password}
+                onChange={setPassword}
+                placeholder="Şifrə"
+                autoComplete="current-password"
+              />
+              <button type="submit" disabled={submitting} className={primaryBtn}>
+                {submitting ? 'Yoxlanılır...' : 'Daxil ol'}
+              </button>
+            </form>
+          )}
+
+          {!isLogin && step === 'form' && (
             <form onSubmit={sendCode} className="space-y-3">
-              {mode === 'register' && (
-                <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    required
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Adınız"
-                    className={inputCls}
-                  />
-                </div>
-              )}
               <div className="relative">
-                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   required
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+994 50 123 45 67"
-                  className={inputCls}
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Adınız"
+                  className="w-full pl-10 pr-3 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#0057FF] focus:outline-none text-sm font-medium"
                 />
               </div>
-              <button
-                type="submit"
-                disabled={submitting}
-                className={`w-full text-white font-extrabold py-3 rounded-xl text-sm cursor-pointer transition ${
-                  mode === 'login' ? 'bg-[#0057FF] hover:bg-[#1D4ED8]' : 'bg-[#FF6B00] hover:bg-[#EA580C]'
-                }`}
-              >
-                {submitting ? 'Göndərilir...' : 'Kodu Telegram-da al'}
+              <PhoneField digits={digits} onChange={setDigits} />
+              <PasswordField
+                value={password}
+                onChange={setPassword}
+                placeholder="Şifrə (ən azı 6 simvol)"
+                autoComplete="new-password"
+              />
+              <PasswordField
+                value={password2}
+                onChange={setPassword2}
+                placeholder="Şifrəni təkrar yazın"
+                autoComplete="new-password"
+              />
+              <button type="submit" disabled={submitting} className={primaryBtn}>
+                {submitting ? 'Göndərilir...' : 'Nömrəni təsdiqlə'}
               </button>
               <p className="text-xs text-slate-500 text-center">
                 Hər mobil nömrə ilə yalnız <strong>bir dəfə</strong> qeydiyyat mümkündür.
               </p>
             </form>
-          ) : (
-            <form onSubmit={verify} className="space-y-3">
+          )}
+
+          {!isLogin && step === 'code' && (
+            <form onSubmit={register} className="space-y-3">
               {botUrl ? (
                 <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl p-3.5 space-y-2.5">
                   <div className="text-sm text-slate-700">
@@ -196,22 +297,21 @@ export default function AuthModal({ onClose, onAuthenticated }) {
                     <Send className="w-4 h-4" /> Telegram-da botu aç
                   </a>
                 </div>
-              ) : demoCode ? (
-                <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl p-3 flex gap-2.5">
-                  <MessageSquareText className="w-5 h-5 text-[#0057FF] shrink-0 mt-0.5" />
-                  <div className="text-sm">
-                    <div className="font-bold text-[#0057FF]">Test rejimi — real SMS göndərilmir</div>
-                    <div className="text-slate-700">
-                      {phone} nömrəsi üçün kod:{' '}
-                      <strong className="text-lg tracking-[0.3em] text-[#0A0D14]">{demoCode}</strong>
-                    </div>
-                  </div>
-                </div>
               ) : (
                 <div className="bg-[#EFF6FF] border border-[#BFDBFE] rounded-xl p-3 flex gap-2.5">
                   <MessageSquareText className="w-5 h-5 text-[#0057FF] shrink-0 mt-0.5" />
                   <div className="text-sm text-slate-700">
-                    4 rəqəmli kod <strong className="text-[#0A0D14]">{phone}</strong> nömrəsinə SMS ilə göndərildi.
+                    {demoCode ? (
+                      <>
+                        <div className="font-bold text-[#0057FF]">Test rejimi — real SMS göndərilmir</div>
+                        Kod: <strong className="text-lg tracking-[0.3em] text-[#0A0D14]">{demoCode}</strong>
+                      </>
+                    ) : (
+                      <>
+                        4 rəqəmli kod <strong className="text-[#0A0D14]">+994 {formatPhone(digits)}</strong>{' '}
+                        nömrəsinə göndərildi.
+                      </>
+                    )}
                   </div>
                 </div>
               )}
@@ -226,30 +326,24 @@ export default function AuthModal({ onClose, onAuthenticated }) {
                   value={code}
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
                   placeholder="4 rəqəmli kod"
-                  className={`${inputCls} tracking-[0.4em] text-center text-lg font-bold`}
+                  className="w-full pl-10 pr-3 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-[#0057FF] focus:outline-none tracking-[0.4em] text-center text-lg font-bold"
                 />
               </div>
 
-              <button
-                type="submit"
-                disabled={submitting || code.length !== 4}
-                className={`w-full text-white font-extrabold py-3 rounded-xl text-sm cursor-pointer transition disabled:opacity-50 ${
-                  mode === 'login' ? 'bg-[#0057FF] hover:bg-[#1D4ED8]' : 'bg-[#FF6B00] hover:bg-[#EA580C]'
-                }`}
-              >
-                {submitting ? 'Yoxlanılır...' : mode === 'login' ? 'Daxil ol' : 'Qeydiyyatı tamamla'}
+              <button type="submit" disabled={submitting || code.length !== 4} className={primaryBtn}>
+                {submitting ? 'Yoxlanılır...' : 'Qeydiyyatı tamamla'}
               </button>
 
               <div className="flex items-center justify-between text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => {
-                    setStep('phone');
+                    setStep('form');
                     setError('');
                   }}
                   className="text-slate-500 hover:text-[#0A0D14] flex items-center gap-1 cursor-pointer"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" /> Nömrəni dəyiş
+                  <ArrowLeft className="w-3.5 h-3.5" /> Geri qayıt
                 </button>
                 <button
                   type="button"
@@ -260,7 +354,6 @@ export default function AuthModal({ onClose, onAuthenticated }) {
                   {cooldown > 0 ? `Yenidən göndər (${cooldown})` : 'Kodu yenidən göndər'}
                 </button>
               </div>
-              <p className="text-[11px] text-slate-400 text-center">Kod 5 dəqiqə etibarlıdır.</p>
             </form>
           )}
         </div>

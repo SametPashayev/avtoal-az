@@ -50,7 +50,14 @@ CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   phone TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS login_fails (
+  phone TEXT PRIMARY KEY,
+  count INTEGER NOT NULL DEFAULT 0,
+  first_at INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS otp_codes (

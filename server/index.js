@@ -3,6 +3,7 @@ import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import crypto from 'node:crypto';
 import { db, enrichCar, calculateMonthlyPayment } from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -19,13 +20,31 @@ app.use(express.json({ limit: '10mb' }));
 app.use('/cars', express.static(path.join(publicDir, 'cars')));
 app.use('/uploads', express.static(uploadsDir));
 
+const AZ_OPERATOR_CODES = ['10', '50', '51', '55', '60', '70', '77', '99'];
+
 function normalizePhone(raw = '') {
-  const digits = String(raw).replace(/\D/g, '');
-  if (digits.startsWith('994') && digits.length === 12) return `+${digits}`;
-  if (digits.startsWith('0') && digits.length === 10) return `+994${digits.slice(1)}`;
-  if (digits.length === 9) return `+994${digits}`;
-  return digits ? `+${digits}` : '';
+  let digits = String(raw).replace(/\D/g, '');
+  if (digits.startsWith('994') && digits.length === 12) digits = digits.slice(3);
+  else if (digits.startsWith('0') && digits.length === 10) digits = digits.slice(1);
+  if (digits.length !== 9 || !AZ_OPERATOR_CODES.includes(digits.slice(0, 2))) return '';
+  return `+994${digits}`;
 }
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.pbkdf2Sync(password, salt, 100000, 32, 'sha256');
+  return `pbkdf2$100000$${salt.toString('hex')}$${hash.toString('hex')}`;
+}
+
+function verifyPassword(password, stored = '') {
+  const [scheme, iter, saltHex, hashHex] = String(stored).split('$');
+  if (scheme !== 'pbkdf2' || !saltHex || !hashHex) return false;
+  const hash = crypto.pbkdf2Sync(password, Buffer.from(saltHex, 'hex'), Number(iter), 32, 'sha256');
+  const expected = Buffer.from(hashHex, 'hex');
+  return expected.length === hash.length && crypto.timingSafeEqual(hash, expected);
+}
+
+const loginFails = new Map();
 
 const otpStore = new Map();
 
@@ -52,7 +71,7 @@ function checkOtpLocal(phone, code) {
 app.post('/api/auth/send-code', (req, res) => {
   const { phone = '', mode = 'login' } = req.body || {};
   const normalized = normalizePhone(phone);
-  if (normalized.length < 12) {
+  if (!normalized) {
     return res.status(400).json({ error: 'Zəhmət olmasa düzgün mobil nömrə daxil edin.' });
   }
   const existing = db.prepare('SELECT id FROM users WHERE phone = ?').get(normalized);
@@ -77,10 +96,13 @@ app.post('/api/auth/send-code', (req, res) => {
 
 // POST /api/auth/register
 app.post('/api/auth/register', (req, res) => {
-  const { name = '', phone = '', code = '' } = req.body || {};
+  const { name = '', phone = '', password = '', code = '' } = req.body || {};
   const normalized = normalizePhone(phone);
-  if (!name.trim() || normalized.length < 12) {
+  if (!name.trim() || !normalized) {
     return res.status(400).json({ error: 'Zəhmət olmasa adınızı və düzgün mobil nömrəni daxil edin.' });
+  }
+  if (String(password).length < 6) {
+    return res.status(400).json({ error: 'Şifrə ən azı 6 simvol olmalıdır.' });
   }
   const existing = db.prepare('SELECT id FROM users WHERE phone = ?').get(normalized);
   if (existing) {
@@ -90,25 +112,34 @@ app.post('/api/auth/register', (req, res) => {
   }
   const otpError = checkOtpLocal(normalized, code);
   if (otpError) return res.status(400).json({ error: otpError });
-  const info = db.prepare('INSERT INTO users (phone, name) VALUES (?, ?)').run(normalized, name.trim());
+  const info = db
+    .prepare('INSERT INTO users (phone, name, password_hash) VALUES (?, ?, ?)')
+    .run(normalized, name.trim(), hashPassword(String(password)));
   const user = db.prepare('SELECT id, phone, name FROM users WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json({ user });
 });
 
 // POST /api/auth/login
 app.post('/api/auth/login', (req, res) => {
-  const { phone = '', code = '' } = req.body || {};
+  const { phone = '', password = '' } = req.body || {};
   const normalized = normalizePhone(phone);
-  if (normalized.length < 12) {
-    return res.status(400).json({ error: 'Zəhmət olmasa düzgün mobil nömrə daxil edin.' });
+  if (!normalized || !password) {
+    return res.status(400).json({ error: 'Nömrəni və şifrəni daxil edin.' });
   }
-  const user = db.prepare('SELECT id, phone, name FROM users WHERE phone = ?').get(normalized);
-  if (!user) {
-    return res.status(404).json({ error: 'Bu nömrə ilə hesab tapılmadı. Əvvəlcə qeydiyyatdan keçin.' });
+  const now = Date.now();
+  const fails = loginFails.get(normalized);
+  if (fails && fails.count >= 5 && now - fails.first_at < 900000) {
+    const mins = Math.ceil((900000 - (now - fails.first_at)) / 60000);
+    return res.status(429).json({ error: `Çox səhv cəhd edildi. ${mins} dəqiqə sonra yenidən yoxlayın.` });
   }
-  const otpError = checkOtpLocal(normalized, code);
-  if (otpError) return res.status(400).json({ error: otpError });
-  res.json({ user });
+  const row = db.prepare('SELECT id, phone, name, password_hash FROM users WHERE phone = ?').get(normalized);
+  if (!row || !verifyPassword(String(password), row.password_hash)) {
+    if (!fails || now - fails.first_at >= 900000) loginFails.set(normalized, { count: 1, first_at: now });
+    else fails.count += 1;
+    return res.status(401).json({ error: 'Nömrə və ya şifrə yanlışdır.' });
+  }
+  loginFails.delete(normalized);
+  res.json({ user: { id: row.id, phone: row.phone, name: row.name } });
 });
 
 // GET /api/meta - filter metadata & counts

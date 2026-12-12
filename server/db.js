@@ -65,6 +65,7 @@ db.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     phone TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
+    password_hash TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
@@ -84,6 +85,11 @@ db.exec(`
   UPDATE cars SET brand = 'Mercedes' WHERE brand = 'Mercedes-Benz';
   UPDATE cars SET brand = 'LADA (VAZ)' WHERE brand = 'Lada (VAZ)';
 `);
+
+const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+if (!userCols.includes('password_hash')) {
+  db.exec("DELETE FROM users; ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT '';");
+}
 
 export function calculateMonthlyPayment(price, downPayment = null, months = 36, annualRate = 0.16) {
   const minDown = downPayment !== null ? Number(downPayment) : Math.round(price * 0.25);

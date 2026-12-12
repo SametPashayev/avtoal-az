@@ -1,10 +1,42 @@
+const AZ_OPERATOR_CODES = ['10', '50', '51', '55', '60', '70', '77', '99'];
+
 function normalizePhone(raw = '') {
-  const digits = String(raw).replace(/\D/g, '');
-  if (digits.startsWith('994') && digits.length === 12) return `+${digits}`;
-  if (digits.startsWith('0') && digits.length === 10) return `+994${digits.slice(1)}`;
-  if (digits.length === 9) return `+994${digits}`;
-  return digits ? `+${digits}` : '';
+  let digits = String(raw).replace(/\D/g, '');
+  if (digits.startsWith('994') && digits.length === 12) digits = digits.slice(3);
+  else if (digits.startsWith('0') && digits.length === 10) digits = digits.slice(1);
+  if (digits.length !== 9 || !AZ_OPERATOR_CODES.includes(digits.slice(0, 2))) return '';
+  return `+994${digits}`;
 }
+
+const PBKDF2_ITERATIONS = 100000;
+const toHex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const fromHex = (hex) => new Uint8Array(hex.match(/.{2}/g).map((h) => parseInt(h, 16)));
+
+async function pbkdf2(password, salt, iterations) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, [
+    'deriveBits',
+  ]);
+  return crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, key, 256);
+}
+
+async function hashPassword(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await pbkdf2(password, salt, PBKDF2_ITERATIONS);
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${toHex(salt)}$${toHex(hash)}`;
+}
+
+async function verifyPassword(password, stored = '') {
+  const [scheme, iter, saltHex, hashHex] = stored.split('$');
+  if (scheme !== 'pbkdf2' || !saltHex || !hashHex) return false;
+  const hash = toHex(await pbkdf2(password, fromHex(saltHex), Number(iter)));
+  if (hash.length !== hashHex.length) return false;
+  let diff = 0;
+  for (let i = 0; i < hash.length; i += 1) diff |= hash.charCodeAt(i) ^ hashHex.charCodeAt(i);
+  return diff === 0;
+}
+
+const LOGIN_MAX_FAILS = 5;
+const LOGIN_LOCK_MS = 15 * 60 * 1000;
 
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_RESEND_MS = 60 * 1000;
@@ -281,7 +313,7 @@ export async function onRequest(context) {
   if (request.method === 'POST' && path === '/auth/send-code') {
     const { phone = '', mode = 'login' } = await request.json().catch(() => ({}));
     const normalized = normalizePhone(phone);
-    if (normalized.length < 12) {
+    if (!normalized) {
       return json({ error: 'Zəhmət olmasa düzgün mobil nömrə daxil edin.' }, 400);
     }
     const existing = await db.prepare('SELECT id FROM users WHERE phone = ?').bind(normalized).first();
@@ -338,10 +370,13 @@ export async function onRequest(context) {
 
   // POST /api/auth/register
   if (request.method === 'POST' && path === '/auth/register') {
-    const { name = '', phone = '', code = '' } = await request.json().catch(() => ({}));
+    const { name = '', phone = '', password = '', code = '' } = await request.json().catch(() => ({}));
     const normalized = normalizePhone(phone);
-    if (!name.trim() || normalized.length < 12) {
+    if (!name.trim() || !normalized) {
       return json({ error: 'Zəhmət olmasa adınızı və düzgün mobil nömrəni daxil edin.' }, 400);
+    }
+    if (String(password).length < 6) {
+      return json({ error: 'Şifrə ən azı 6 simvol olmalıdır.' }, 400);
     }
     const existing = await db.prepare('SELECT id FROM users WHERE phone = ?').bind(normalized).first();
     if (existing) {
@@ -355,9 +390,10 @@ export async function onRequest(context) {
     }
     const otpError = await checkOtp(db, normalized, code);
     if (otpError) return json({ error: otpError }, 400);
+    const passwordHash = await hashPassword(String(password));
     const info = await db
-      .prepare('INSERT INTO users (phone, name) VALUES (?, ?)')
-      .bind(normalized, name.trim())
+      .prepare('INSERT INTO users (phone, name, password_hash) VALUES (?, ?, ?)')
+      .bind(normalized, name.trim(), passwordHash)
       .run();
     const user = await db
       .prepare('SELECT id, phone, name FROM users WHERE id = ?')
@@ -368,20 +404,35 @@ export async function onRequest(context) {
 
   // POST /api/auth/login
   if (request.method === 'POST' && path === '/auth/login') {
-    const { phone = '', code = '' } = await request.json().catch(() => ({}));
+    const { phone = '', password = '' } = await request.json().catch(() => ({}));
     const normalized = normalizePhone(phone);
-    if (normalized.length < 12) {
-      return json({ error: 'Zəhmət olmasa düzgün mobil nömrə daxil edin.' }, 400);
+    if (!normalized || !password) {
+      return json({ error: 'Nömrəni və şifrəni daxil edin.' }, 400);
     }
-    const user = await db
-      .prepare('SELECT id, phone, name FROM users WHERE phone = ?')
+    const now = Date.now();
+    const fails = await db.prepare('SELECT * FROM login_fails WHERE phone = ?').bind(normalized).first();
+    if (fails && fails.count >= LOGIN_MAX_FAILS && now - fails.first_at < LOGIN_LOCK_MS) {
+      const mins = Math.ceil((LOGIN_LOCK_MS - (now - fails.first_at)) / 60000);
+      return json({ error: `Çox səhv cəhd edildi. ${mins} dəqiqə sonra yenidən yoxlayın.` }, 429);
+    }
+    const row = await db
+      .prepare('SELECT id, phone, name, password_hash FROM users WHERE phone = ?')
       .bind(normalized)
       .first();
-    if (!user) {
-      return json({ error: 'Bu nömrə ilə hesab tapılmadı. Əvvəlcə qeydiyyatdan keçin.' }, 404);
+    const ok = row ? await verifyPassword(String(password), row.password_hash) : false;
+    if (!ok) {
+      if (!fails || now - fails.first_at >= LOGIN_LOCK_MS) {
+        await db
+          .prepare('INSERT OR REPLACE INTO login_fails (phone, count, first_at) VALUES (?, 1, ?)')
+          .bind(normalized, now)
+          .run();
+      } else {
+        await db.prepare('UPDATE login_fails SET count = count + 1 WHERE phone = ?').bind(normalized).run();
+      }
+      return json({ error: 'Nömrə və ya şifrə yanlışdır.' }, 401);
     }
-    const otpError = await checkOtp(db, normalized, code);
-    if (otpError) return json({ error: otpError }, 400);
+    await db.prepare('DELETE FROM login_fails WHERE phone = ?').bind(normalized).run();
+    const user = { id: row.id, phone: row.phone, name: row.name };
     return json({ user });
   }
 
