@@ -1,3 +1,5 @@
+import { handleSupabaseRequest } from './_supabase.js';
+
 const AZ_OPERATOR_CODES = ['10', '50', '51', '55', '60', '70', '77', '99'];
 
 function normalizePhone(raw = '') {
@@ -266,6 +268,11 @@ async function enrichCar(db, car, customDown = null, customMonths = 36) {
 
 export async function onRequest(context) {
   const { request, env } = context;
+
+  if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+    return handleSupabaseRequest(context);
+  }
+
   const db = env.DB;
 
   if (!db) {

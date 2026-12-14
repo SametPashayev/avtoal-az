@@ -15,7 +15,10 @@ import {
 } from 'lucide-react';
 import { calculateMonthly, downloadInstagramCard, formatMileage, formatPrice } from '../utils/format';
 
-export default function CarDetailModal({ car, onClose, onPromote, onDelete }) {
+export default function CarDetailModal({ car, user, onClose, onPromote, onDelete }) {
+  const photos = Array.isArray(car.gallery) && car.gallery.length > 0 ? car.gallery : [car.image_url];
+  const [activePhoto, setActivePhoto] = useState(photos[0] || car.image_url);
+  const canDelete = !car.user_id || (user && Number(user.id) === Number(car.user_id));
   const [downPayment, setDownPayment] = useState(
     car.credit_min_down > 0 ? car.credit_min_down : Math.round(car.price * 0.25)
   );
@@ -97,16 +100,34 @@ export default function CarDetailModal({ car, onClose, onPromote, onDelete }) {
         <div className="p-5 sm:p-7 grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left column */}
           <div className="lg:col-span-7 space-y-5">
-            <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 aspect-[16/10]">
-              <img
-                src={car.image_url}
-                alt={`${car.brand} ${car.model}`}
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute bottom-3 right-3 bg-[#0A0D14]/80 text-white text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5">
-                <Eye className="w-3.5 h-3.5 text-[#3B82F6]" />
-                {car.views} baxış
+            <div className="space-y-2.5">
+              <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 aspect-[16/10]">
+                <img
+                  src={activePhoto}
+                  alt={`${car.brand} ${car.model}`}
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute bottom-3 right-3 bg-[#0A0D14]/80 text-white text-xs font-semibold px-3 py-1.5 rounded-full flex items-center gap-1.5">
+                  <Eye className="w-3.5 h-3.5 text-[#3B82F6]" />
+                  {car.views} baxış
+                </div>
               </div>
+              {photos.length > 1 && (
+                <div className="grid grid-cols-6 gap-2">
+                  {photos.map((src, i) => (
+                    <button
+                      type="button"
+                      key={i}
+                      onClick={() => setActivePhoto(src)}
+                      className={`h-14 rounded-xl overflow-hidden border-2 cursor-pointer transition ${
+                        activePhoto === src ? 'border-[#0057FF]' : 'border-transparent opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <img src={src} alt={`Foto ${i + 1}`} className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Market Price Analysis Box */}
@@ -328,32 +349,34 @@ export default function CarDetailModal({ car, onClose, onPromote, onDelete }) {
                 </div>
               )}
 
-              <div className="pt-2 border-t border-slate-100">
-                {!confirmDelete ? (
-                  <button
-                    onClick={() => setConfirmDelete(true)}
-                    className="w-full text-xs font-semibold text-slate-500 hover:text-red-600 py-1.5 flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Elanı Sil (Satıldı)</span>
-                  </button>
-                ) : (
-                  <div className="flex items-center gap-2">
+              {canDelete && (
+                <div className="pt-2 border-t border-slate-100">
+                  {!confirmDelete ? (
                     <button
-                      onClick={() => onDelete(car.id)}
-                      className="flex-1 bg-red-600 hover:bg-red-700 text-white text-xs font-bold py-2 rounded-xl cursor-pointer"
+                      onClick={() => setConfirmDelete(true)}
+                      className="w-full text-xs font-semibold text-slate-500 hover:text-red-600 py-1.5 flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      Bəli, Sil
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Elanı Sil (Satıldı)</span>
                     </button>
-                    <button
-                      onClick={() => setConfirmDelete(false)}
-                      className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold py-2 rounded-xl cursor-pointer"
-                    >
-                      Ləğv et
-                    </button>
-                  </div>
-                )}
-              </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => onDelete(car.id)}
+                        className="flex-1 bg-red-600 hover:bg-red-700 text-white text-xs font-bold py-2 rounded-xl cursor-pointer"
+                      >
+                        Bəli, Sil
+                      </button>
+                      <button
+                        onClick={() => setConfirmDelete(false)}
+                        className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold py-2 rounded-xl cursor-pointer"
+                      >
+                        Ləğv et
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>

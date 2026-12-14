@@ -12,7 +12,7 @@ const PRESET_IMAGES = [
   { label: 'Mercedes / Biznes', url: '/cars/mercedes_e.jpg' },
 ];
 
-export default function PostCarModal({ onClose, onCreated, user }) {
+export default function PostCarModal({ onClose, onCreated, user, token }) {
   const [form, setForm] = useState({
     brand: 'Toyota',
     model: '',
@@ -36,6 +36,7 @@ export default function PostCarModal({ onClose, onCreated, user }) {
     description: '',
     image_url: '/cars/camry.jpg',
     image_base64: '',
+    images_base64: [],
     plan: 'free',
   });
 
@@ -43,16 +44,25 @@ export default function PostCarModal({ onClose, onCreated, user }) {
   const [error, setError] = useState('');
 
   const handleFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
+    const files = Array.from(e.target.files || []).slice(0, 6);
+    if (files.length === 0) return;
+    Promise.all(
+      files.map(
+        (file) =>
+          new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+            reader.readAsDataURL(file);
+          })
+      )
+    ).then((results) => {
+      const valid = results.filter(Boolean);
       setForm((prev) => ({
         ...prev,
-        image_base64: typeof reader.result === 'string' ? reader.result : '',
+        images_base64: [...prev.images_base64, ...valid].slice(0, 6),
+        image_base64: prev.image_base64 || valid[0] || '',
       }));
-    };
-    reader.readAsDataURL(file);
+    });
   };
 
   const handleSubmit = async (e) => {
@@ -60,9 +70,11 @@ export default function PostCarModal({ onClose, onCreated, user }) {
     setError('');
     setSubmitting(true);
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetch('/api/cars', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(form),
       });
       const data = await res.json();
@@ -115,24 +127,44 @@ export default function PostCarModal({ onClose, onCreated, user }) {
           {/* Photo upload or preset */}
           <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-bold text-[#0A0D14]">Avtomobil Şəkli</span>
+              <span className="text-sm font-bold text-[#0A0D14]">
+                Avtomobil Şəkilləri (6-ya qədər)
+              </span>
               <label className="bg-[#0057FF] hover:bg-[#1D4ED8] text-white text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer">
                 <Upload className="w-3.5 h-3.5" />
-                <span>Kompüterdən Yüklə</span>
-                <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
+                <span>Şəkil Yüklə</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
               </label>
             </div>
 
-            {form.image_base64 ? (
-              <div className="relative h-44 rounded-xl overflow-hidden border border-blue-300">
-                <img src={form.image_base64} alt="Önizləmə" className="w-full h-full object-cover" />
-                <button
-                  type="button"
-                  onClick={() => update('image_base64', '')}
-                  className="absolute top-2 right-2 bg-[#0A0D14] text-white text-xs px-2.5 py-1 rounded-lg cursor-pointer"
-                >
-                  Sil
-                </button>
+            {form.images_base64.length > 0 ? (
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                {form.images_base64.map((src, idx) => (
+                  <div
+                    key={idx}
+                    className="relative h-20 rounded-xl overflow-hidden border border-blue-300"
+                  >
+                    <img src={src} alt={`Şəkil ${idx + 1}`} className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => {
+                          const next = prev.images_base64.filter((_, i) => i !== idx);
+                          return { ...prev, images_base64: next, image_base64: next[0] || '' };
+                        })
+                      }
+                      className="absolute top-1 right-1 bg-[#0A0D14]/85 text-white text-[10px] w-5 h-5 rounded-full cursor-pointer"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
               </div>
             ) : (
               <div>

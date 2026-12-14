@@ -128,7 +128,7 @@ export default function AuthModal({ onClose, onAuthenticated }) {
     return run(async () => {
       const { res, data } = await post('/api/auth/login', { phone, password });
       if (!res.ok) return setError(data.error || 'Xəta baş verdi.');
-      onAuthenticated(data.user);
+      onAuthenticated(data.user, data.token || '');
       onClose();
     });
   };
@@ -164,7 +164,7 @@ export default function AuthModal({ onClose, onAuthenticated }) {
         ? await post('/api/auth/reset-password', { phone, password, code })
         : await post('/api/auth/register', { name, phone, password, code });
       if (!res.ok) return setError(data.error || 'Xəta baş verdi.');
-      onAuthenticated(data.user);
+      onAuthenticated(data.user, data.token || '');
       onClose();
     });
   };

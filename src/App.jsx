@@ -45,6 +45,7 @@ export default function App() {
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [compareIds, setCompareIds] = useState([]);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [token, setToken] = useState(() => localStorage.getItem('avtoal_token') || '');
   const [user, setUser] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('avtoal_user') || 'null');
@@ -57,6 +58,11 @@ export default function App() {
     if (user) localStorage.setItem('avtoal_user', JSON.stringify(user));
     else localStorage.removeItem('avtoal_user');
   }, [user]);
+
+  useEffect(() => {
+    if (token) localStorage.setItem('avtoal_token', token);
+    else localStorage.removeItem('avtoal_token');
+  }, [token]);
 
   const openPostModal = () => {
     if (!user) setShowAuthModal(true);
@@ -126,7 +132,8 @@ export default function App() {
   };
 
   const handleDeleteCar = async (carId) => {
-    const res = await fetch(`/api/cars/${carId}`, { method: 'DELETE' });
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    const res = await fetch(`/api/cars/${carId}`, { method: 'DELETE', headers });
     if (res.ok) {
       setSelectedCar(null);
       setCompareIds((prev) => prev.filter((id) => id !== carId));
@@ -178,7 +185,10 @@ export default function App() {
         onOpenPostModal={openPostModal}
         user={user}
         onOpenAuth={() => setShowAuthModal(true)}
-        onLogout={() => setUser(null)}
+        onLogout={() => {
+          setUser(null);
+          setToken('');
+        }}
       />
 
       <main className="flex-1">
@@ -323,6 +333,7 @@ export default function App() {
       {selectedCar && (
         <CarDetailModal
           car={selectedCar}
+          user={user}
           onClose={() => setSelectedCar(null)}
           onPromote={handlePromote}
           onDelete={handleDeleteCar}
@@ -363,13 +374,17 @@ export default function App() {
           onClose={() => setShowPostModal(false)}
           onCreated={handleCreatedCar}
           user={user}
+          token={token}
         />
       )}
 
       {showAuthModal && (
         <AuthModal
           onClose={() => setShowAuthModal(false)}
-          onAuthenticated={(u) => setUser(u)}
+          onAuthenticated={(u, t) => {
+            setUser(u);
+            if (t) setToken(t);
+          }}
         />
       )}
     </div>
