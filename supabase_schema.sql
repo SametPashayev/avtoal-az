@@ -83,6 +83,12 @@ ALTER TABLE public.otp_codes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.tg_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cars ENABLE ROW LEVEL SECURITY;
 
+-- Data API icazələri (service_role üçün tam, ictimai oxuma üçün yalnız cars)
+GRANT USAGE ON SCHEMA public TO service_role, anon, authenticated;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO service_role;
+GRANT SELECT ON public.cars TO anon, authenticated;
+
 -- Yalnız elanların oxunmasına ictimai icazə (yazma/silmə server-side API üzərindən yoxlanılır)
 DROP POLICY IF EXISTS "cars_public_select" ON public.cars;
 CREATE POLICY "cars_public_select"
