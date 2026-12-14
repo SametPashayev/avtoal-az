@@ -713,11 +713,15 @@ export async function handleSupabaseRequest(context) {
     return json(enrichCar(updated));
   }
 
-  // DELETE /api/cars/:id (owner-checked when listing has user_id)
+  // DELETE /api/cars/:id (owner-checked + auto-cleanup Storage images)
   const carDeleteMatch = path.match(/^\/cars\/(\d+)$/);
   if (request.method === 'DELETE' && carDeleteMatch) {
     const id = Number(carDeleteMatch[1]);
-    const { data: car } = await supabase.from('cars').select('id, user_id').eq('id', id).maybeSingle();
+    const { data: car } = await supabase
+      .from('cars')
+      .select('id, user_id, image_url, gallery')
+      .eq('id', id)
+      .maybeSingle();
     if (!car) return json({ error: 'Elan tapılmadı' }, 404);
 
     if (car.user_id) {
@@ -727,8 +731,22 @@ export async function handleSupabaseRequest(context) {
       }
     }
 
+    const urls = Array.from(
+      new Set([car.image_url, ...(Array.isArray(car.gallery) ? car.gallery : [])].filter(Boolean))
+    );
+    const storagePaths = urls
+      .map((u) => {
+        const m = String(u).match(/\/storage\/v1\/object\/public\/car-images\/(.+)$/);
+        return m ? decodeURIComponent(m[1]) : null;
+      })
+      .filter(Boolean);
+
+    if (storagePaths.length > 0) {
+      await supabase.storage.from('car-images').remove(storagePaths);
+    }
+
     await supabase.from('cars').delete().eq('id', id);
-    return json({ ok: true, id });
+    return json({ ok: true, id, deletedImages: storagePaths.length });
   }
 
   return json({ error: 'Endpoint tapılmadı' }, 404);

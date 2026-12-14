@@ -12,6 +12,39 @@ const PRESET_IMAGES = [
   { label: 'Mercedes / Biznes', url: '/cars/mercedes_e.jpg' },
 ];
 
+function compressImageFile(file, maxWidth = 1280, quality = 0.78) {
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const w = Math.round(img.width * scale);
+        const h = Math.round(img.height * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        let dataUrl = canvas.toDataURL('image/webp', quality);
+        if (!dataUrl.startsWith('data:image/webp')) {
+          dataUrl = canvas.toDataURL('image/jpeg', quality);
+        }
+        resolve(dataUrl);
+      } catch {
+        resolve('');
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve('');
+    };
+    img.src = objectUrl;
+  });
+}
+
 export default function PostCarModal({ onClose, onCreated, user, token }) {
   const [form, setForm] = useState({
     brand: 'Toyota',
@@ -46,16 +79,7 @@ export default function PostCarModal({ onClose, onCreated, user, token }) {
   const handleFileChange = (e) => {
     const files = Array.from(e.target.files || []).slice(0, 6);
     if (files.length === 0) return;
-    Promise.all(
-      files.map(
-        (file) =>
-          new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-            reader.readAsDataURL(file);
-          })
-      )
-    ).then((results) => {
+    Promise.all(files.map((file) => compressImageFile(file, 1280, 0.78))).then((results) => {
       const valid = results.filter(Boolean);
       setForm((prev) => ({
         ...prev,
