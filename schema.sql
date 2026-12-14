@@ -31,21 +31,6 @@ CREATE TABLE IF NOT EXISTS cars (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE TABLE IF NOT EXISTS buyer_requests (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  title TEXT NOT NULL,
-  brand TEXT DEFAULT '',
-  max_budget INTEGER NOT NULL,
-  min_year INTEGER DEFAULT 2010,
-  city TEXT NOT NULL,
-  transmission TEXT DEFAULT 'Fərqi yoxdur',
-  fuel_type TEXT DEFAULT 'Fərqi yoxdur',
-  buyer_name TEXT NOT NULL,
-  buyer_phone TEXT NOT NULL,
-  notes TEXT DEFAULT '',
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   phone TEXT NOT NULL UNIQUE,
@@ -75,19 +60,6 @@ CREATE TABLE IF NOT EXISTS tg_links (
   created_at INTEGER NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS buyer_offers (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  request_id INTEGER NOT NULL,
-  seller_name TEXT NOT NULL,
-  seller_phone TEXT NOT NULL,
-  offered_car TEXT NOT NULL,
-  offered_price INTEGER NOT NULL,
-  message TEXT DEFAULT '',
-  car_id INTEGER,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  FOREIGN KEY (request_id) REFERENCES buyer_requests(id) ON DELETE CASCADE
-);
-
 INSERT INTO cars (
   brand, model, year, price, mileage, city, body_type, fuel_type,
   transmission, engine_volume, color, vin_code, vin_verified, inspection_status,
@@ -104,12 +76,3 @@ INSERT INTO cars (
 ('Hyundai', 'Sonata', 2019, 29400, 109000, 'Gəncə', 'Sedan', 'Benzin', 'Avtomat', '2.4 L', 'Mavi', '', 0, 'Yoxlanılmayıb', 1, 8500, 1, 0, 0, 'Elvin Kərimov', 'Şəxsi', '+994 70 844 21 15', 'Gəncə şəhərində baxa bilərsiniz. Yağı yeni dəyişilib.', '/cars/elantra.jpg', 28800, 175),
 ('Changan', 'Uni-V', 2023, 31800, 21000, 'Bakı', 'Liftbek', 'Benzin', 'Robot', '1.5 L Turbo', 'Ağ', 'LS4ASE2E2PA092184', 1, 'Boyasız / Yoxlanılıb', 1, 8000, 0, 1, 0, 'Prime Motors Bakı', 'Avtosalon', '+994 50 990 10 20', 'Sport paket, açılan arxa spoyler, 360 kamera.', '/cars/byd_hybrid.jpg', 34500, 302),
 ('BMW', '528i', 2016, 34900, 142000, 'Bakı', 'Sedan', 'Benzin', 'Avtomat', '2.0 L Turbo', 'Qara', 'WBA5A5C57GD519033', 1, 'Yürüş təsdiqlənib', 0, 0, 1, 0, 0, 'Nihad Babayev', 'Şəxsi', '+994 55 301 99 45', 'F10 M-paket, sep-başmaq dəyişilib.', '/cars/bmw3.jpg', 32000, 218);
-
-INSERT INTO buyer_requests (title, brand, max_budget, min_year, city, transmission, fuel_type, buyer_name, buyer_phone, notes) VALUES
-('Ailə üçün təmiz Toyota Prius və ya Elantra axtarıram', 'Toyota', 18500, 2014, 'Bakı', 'Avtomat', 'Hibrid', 'Səməd Vəliyev', '+994 50 412 00 81', 'Taksidə sürülməmiş, vuruğu olmayan maşın olsun.'),
-('Kreditlə SUV / Krossover (ilkin 10.000 AZN)', 'Kia', 46000, 2020, 'Bakı', 'Avtomat', 'Benzin', 'Aynur Rzayeva', '+994 55 890 14 23', 'Kia Sportage, Hyundai Tucson və ya Changan modellərinə üstünlük verirəm.'),
-('BYD Destroyer 05 və ya Changan Plug-in Hibrid', 'BYD', 28000, 2023, 'Sumqayıt', 'Avtomat', 'Plug-in Hibrid', 'Kamran İsmayılov', '+994 70 555 41 09', 'Yürüşü 30.000 km-dən az olsun.');
-
-INSERT INTO buyer_offers (request_id, seller_name, seller_phone, offered_car, offered_price, message, car_id) VALUES
-(1, 'Fərid Nəsirov', '+994 55 612 84 71', 'Toyota Prius 2015 Ağ (184.000 km)', 16200, 'Salam, məndə təmiz ailə Prius-u var, batareyaları yoxlanılıb.', 7),
-(2, 'Orxan Həsənov', '+994 70 215 60 30', 'Kia Sportage 2022 Narıncı (38.000 km)', 44900, 'Zəmanətli və boyasız Sportage var. 12.000 AZN ilkinlə lizinqə sala bilərik.', 4);

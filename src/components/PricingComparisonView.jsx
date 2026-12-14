@@ -37,7 +37,7 @@ export default function PricingComparisonView({ onOpenPostModal }) {
       features: [
         '7 gün ərzində ən üst VIP bölməsində',
         'Narıncı "VIP" çərçivəsi və yüksək kliklənmə',
-        '"Mənə Maşın Tap" sorğularına öncəlikli təklif',
+        'Pulsuz Instagram Story/Post şəkli yaratmaq',
         'Avtosalonlar üçün aylıq limitsiz paket: 29 AZN',
       ],
     },
@@ -155,7 +155,6 @@ export default function PricingComparisonView({ onOpenPostModal }) {
               {[
                 ['Bazar Qiyməti İndikatoru ("Ucuz / Normal")', 'Avtomatik və pulsuz', 'Yoxdur'],
                 ['Aylıq kredit ödənişinə görə axtarış', 'Bəli (real kalkulyatorla)', 'Məhdud'],
-                ['"Mənə Maşın Tap" (Alıcı sorğusu)', 'Bəli (pulsuz)', 'Yoxdur'],
                 ['Instagram Story / Post şəkli generatoru', '1 kliklə pulsuz PNG', 'Yoxdur'],
                 ['İrəli çəkmək / VIP qiymətləri', '0.90 AZN / 2.90 AZN', '3-5x daha baha'],
               ].map(([feat, ours, theirs]) => (

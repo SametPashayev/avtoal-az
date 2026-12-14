@@ -46,21 +46,6 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
-  CREATE TABLE IF NOT EXISTS buyer_requests (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    title TEXT NOT NULL,
-    brand TEXT DEFAULT '',
-    max_budget INTEGER NOT NULL,
-    min_year INTEGER DEFAULT 2010,
-    city TEXT NOT NULL,
-    transmission TEXT DEFAULT 'Fərqi yoxdur',
-    fuel_type TEXT DEFAULT 'Fərqi yoxdur',
-    buyer_name TEXT NOT NULL,
-    buyer_phone TEXT NOT NULL,
-    notes TEXT DEFAULT '',
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     phone TEXT NOT NULL UNIQUE,
@@ -69,18 +54,8 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
-  CREATE TABLE IF NOT EXISTS buyer_offers (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    request_id INTEGER NOT NULL,
-    seller_name TEXT NOT NULL,
-    seller_phone TEXT NOT NULL,
-    offered_car TEXT NOT NULL,
-    offered_price INTEGER NOT NULL,
-    message TEXT DEFAULT '',
-    car_id INTEGER,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (request_id) REFERENCES buyer_requests(id) ON DELETE CASCADE
-  );
+  DROP TABLE IF EXISTS buyer_offers;
+  DROP TABLE IF EXISTS buyer_requests;
 
   UPDATE cars SET brand = 'Mercedes' WHERE brand = 'Mercedes-Benz';
   UPDATE cars SET brand = 'LADA (VAZ)' WHERE brand = 'Lada (VAZ)';
@@ -464,73 +439,4 @@ if (existingCount === 0) {
   for (const car of seedCars) {
     insertCar.run(car);
   }
-
-  const insertReq = db.prepare(`
-    INSERT INTO buyer_requests (title, brand, max_budget, min_year, city, transmission, fuel_type, buyer_name, buyer_phone, notes)
-    VALUES (@title, @brand, @max_budget, @min_year, @city, @transmission, @fuel_type, @buyer_name, @buyer_phone, @notes)
-  `);
-
-  const r1 = insertReq.run({
-    title: 'Ailə üçün təmiz Toyota Prius və ya Elantra axtarıram',
-    brand: 'Toyota',
-    max_budget: 18500,
-    min_year: 2014,
-    city: 'Bakı',
-    transmission: 'Avtomat',
-    fuel_type: 'Hibrid',
-    buyer_name: 'Səməd Vəliyev',
-    buyer_phone: '+994 50 412 00 81',
-    notes: 'Taksidə sürülməmiş, vuruğu olmayan maşın olsun. Nağd alıcıyam, bu həftə baxıb almaq istəyirəm.',
-  });
-
-  const r2 = insertReq.run({
-    title: 'Kreditlə SUV / Krossover (ilkin 10.000 AZN)',
-    brand: 'Kia',
-    max_budget: 46000,
-    min_year: 2020,
-    city: 'Bakı',
-    transmission: 'Avtomat',
-    fuel_type: 'Benzin',
-    buyer_name: 'Aynur Rzayeva',
-    buyer_phone: '+994 55 890 14 23',
-    notes: 'Kia Sportage, Hyundai Tucson və ya Changan modellərinə üstünlük verirəm. Aylıq ödəniş 1200 AZN-dən az olsun.',
-  });
-
-  const r3 = insertReq.run({
-    title: 'BYD Destroyer 05 və ya Changan Plug-in Hibrid',
-    brand: 'BYD',
-    max_budget: 28000,
-    min_year: 2023,
-    city: 'Sumqayıt',
-    transmission: 'Avtomat',
-    fuel_type: 'Plug-in Hibrid',
-    buyer_name: 'Kamran İsmayılov',
-    buyer_phone: '+994 70 555 41 09',
-    notes: 'Yürüşü 30.000 km-dən az olsun. Nəğd və ya qısa müddətli kredit.',
-  });
-
-  const insertOffer = db.prepare(`
-    INSERT INTO buyer_offers (request_id, seller_name, seller_phone, offered_car, offered_price, message, car_id)
-    VALUES (@request_id, @seller_name, @seller_phone, @offered_car, @offered_price, @message, @car_id)
-  `);
-
-  insertOffer.run({
-    request_id: r1.lastInsertRowid,
-    seller_name: 'Fərid Nəsirov',
-    seller_phone: '+994 55 612 84 71',
-    offered_car: 'Toyota Prius 2015 Ağ (184.000 km)',
-    offered_price: 16200,
-    message: 'Salam, məndə təmiz ailə Prius-u var, batareyaları yoxlanılıb. Xırdalanda baxa bilərsiniz.',
-    car_id: 7,
-  });
-
-  insertOffer.run({
-    request_id: r2.lastInsertRowid,
-    seller_name: 'Orxan Həsənov',
-    seller_phone: '+994 70 215 60 30',
-    offered_car: 'Kia Sportage 2022 Narıncı (38.000 km)',
-    offered_price: 44900,
-    message: 'Zəmanətli və boyasız Sportage var. 12.000 AZN ilkinlə lizinqə sala bilərik.',
-    car_id: 4,
-  });
 }

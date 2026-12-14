@@ -6,7 +6,6 @@ import CarDetailModal from './components/CarDetailModal';
 import PostCarModal from './components/PostCarModal';
 import CompareModal from './components/CompareModal';
 import AuthModal from './components/AuthModal';
-import ReverseRequestsView from './components/ReverseRequestsView';
 import PricingComparisonView from './components/PricingComparisonView';
 import { Car, SearchX, Scale } from 'lucide-react';
 
@@ -39,7 +38,6 @@ export default function App() {
   const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [cars, setCars] = useState([]);
   const [meta, setMeta] = useState(null);
-  const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const [selectedCar, setSelectedCar] = useState(null);
@@ -77,13 +75,9 @@ export default function App() {
     localStorage.setItem('avtoal_favs', JSON.stringify(favorites));
   }, [favorites]);
 
-  const fetchMetaAndRequests = useCallback(async () => {
-    const [metaRes, reqRes] = await Promise.all([
-      fetch('/api/meta'),
-      fetch('/api/requests'),
-    ]);
+  const fetchMeta = useCallback(async () => {
+    const metaRes = await fetch('/api/meta');
     if (metaRes.ok) setMeta(await metaRes.json());
-    if (reqRes.ok) setRequests(await reqRes.json());
   }, []);
 
   const fetchCars = useCallback(async () => {
@@ -107,8 +101,8 @@ export default function App() {
   }, [filters]);
 
   useEffect(() => {
-    fetchMetaAndRequests();
-  }, [fetchMetaAndRequests]);
+    fetchMeta();
+  }, [fetchMeta]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -136,7 +130,7 @@ export default function App() {
     if (res.ok) {
       setSelectedCar(null);
       setCompareIds((prev) => prev.filter((id) => id !== carId));
-      await Promise.all([fetchCars(), fetchMetaAndRequests()]);
+      await Promise.all([fetchCars(), fetchMeta()]);
     }
   };
 
@@ -181,7 +175,6 @@ export default function App() {
         favoritesCount={favorites.length}
         showFavoritesOnly={showFavoritesOnly}
         setShowFavoritesOnly={setShowFavoritesOnly}
-        requestsCount={requests.length}
         onOpenPostModal={openPostModal}
         user={user}
         onOpenAuth={() => setShowAuthModal(true)}
@@ -200,7 +193,6 @@ export default function App() {
                 setShowFavoritesOnly(false);
               }}
               totalResults={visibleCars.length}
-              onGoToRequests={() => setActiveTab('requests')}
             />
 
             <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
@@ -264,8 +256,7 @@ export default function App() {
                     Bu kriteriyalara uyğun elan tapılmadı
                   </h3>
                   <p className="text-sm text-slate-600">
-                    Filterləri sıfırlaya bilərsiniz və ya "Mənə Maşın Tap" bölməsində sorğu yaradıb
-                    satıcılardan təklif ala bilərsiniz.
+                    Filterləri sıfırlayıb bütün elanlara baxa bilərsiniz.
                   </p>
                   <div className="flex flex-wrap justify-center gap-3 pt-2">
                     <button
@@ -276,12 +267,6 @@ export default function App() {
                       className="bg-[#0A0D14] text-white font-bold px-5 py-2.5 rounded-xl text-sm cursor-pointer"
                     >
                       Filterləri Sıfırla
-                    </button>
-                    <button
-                      onClick={() => setActiveTab('requests')}
-                      className="bg-[#FF6B00] text-white font-bold px-5 py-2.5 rounded-xl text-sm cursor-pointer"
-                    >
-                      Alıcı Elanı Ver
                     </button>
                   </div>
                 </div>
@@ -302,10 +287,6 @@ export default function App() {
               )}
             </section>
           </>
-        )}
-
-        {activeTab === 'requests' && (
-          <ReverseRequestsView requests={requests} onRefresh={fetchMetaAndRequests} />
         )}
 
         {activeTab === 'pricing' && (

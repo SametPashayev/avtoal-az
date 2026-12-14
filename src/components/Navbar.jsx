@@ -1,4 +1,4 @@
-import { Car, Heart, Plus, SearchCheck, BadgePercent, UserCircle2, LogOut } from 'lucide-react';
+import { Car, Heart, Plus, BadgePercent, UserCircle2, LogOut } from 'lucide-react';
 
 export default function Navbar({
   activeTab,
@@ -6,7 +6,6 @@ export default function Navbar({
   favoritesCount,
   showFavoritesOnly,
   setShowFavoritesOnly,
-  requestsCount,
   onOpenPostModal,
   user,
   onOpenAuth,
@@ -60,23 +59,6 @@ export default function Navbar({
             }`}
           >
             Elanlar
-          </button>
-
-          <button
-            onClick={() => setActiveTab('requests')}
-            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer ${
-              activeTab === 'requests'
-                ? 'bg-[#0057FF] text-white shadow-sm'
-                : 'text-slate-300 hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <SearchCheck className="w-4 h-4 text-[#FF6B00]" />
-            <span>Mənə Maşın Tap</span>
-            {requestsCount > 0 && (
-              <span className="bg-[#FF6B00] text-white text-[11px] font-bold px-1.5 py-0.5 rounded-full">
-                {requestsCount}
-              </span>
-            )}
           </button>
 
           <button
@@ -163,14 +145,6 @@ export default function Navbar({
           }`}
         >
           Elanlar
-        </button>
-        <button
-          onClick={() => setActiveTab('requests')}
-          className={`flex-1 py-2.5 text-xs font-semibold ${
-            activeTab === 'requests' ? 'text-[#FF6B00] border-b-2 border-[#FF6B00]' : 'text-slate-300'
-          }`}
-        >
-          Mənə Maşın Tap ({requestsCount})
         </button>
         <button
           onClick={() => setActiveTab('pricing')}

@@ -474,8 +474,6 @@ export async function onRequest(context) {
       .all();
 
     const totalCars = (await db.prepare('SELECT COUNT(*) as cnt FROM cars').first())?.cnt || 0;
-    const totalRequests =
-      (await db.prepare('SELECT COUNT(*) as cnt FROM buyer_requests').first())?.cnt || 0;
     const verifiedCount =
       (await db.prepare('SELECT COUNT(*) as cnt FROM cars WHERE vin_verified = 1').first())?.cnt || 0;
 
@@ -492,7 +490,7 @@ export async function onRequest(context) {
       bodyTypes: (bodyTypesRes.results || []).map((r) => r.body_type),
       fuelTypes: (fuelTypesRes.results || []).map((r) => r.fuel_type),
       transmissions: (transmissionsRes.results || []).map((r) => r.transmission),
-      stats: { totalCars, totalRequests, verifiedCount },
+      stats: { totalCars, verifiedCount },
     });
   }
 
@@ -730,95 +728,6 @@ export async function onRequest(context) {
     if (!car) return json({ error: 'Elan tapılmadı' }, 404);
     await db.prepare('DELETE FROM cars WHERE id = ?').bind(id).run();
     return json({ ok: true, id });
-  }
-
-  // GET /api/requests
-  if (request.method === 'GET' && path === '/requests') {
-    const reqRes = await db.prepare('SELECT * FROM buyer_requests ORDER BY id DESC').all();
-    const requests = reqRes.results || [];
-
-    const enriched = await Promise.all(
-      requests.map(async (r) => {
-        const offersRes = await db
-          .prepare('SELECT * FROM buyer_offers WHERE request_id = ? ORDER BY id DESC')
-          .bind(r.id)
-          .all();
-        return { ...r, offers: offersRes.results || [] };
-      })
-    );
-
-    return json(enriched);
-  }
-
-  // POST /api/requests
-  if (request.method === 'POST' && path === '/requests') {
-    const body = await request.json().catch(() => ({}));
-    if (!body.title || !body.max_budget || !body.city || !body.buyer_name || !body.buyer_phone) {
-      return json({ error: 'Bütün vacib sahələri doldurun.' }, 400);
-    }
-
-    const info = await db
-      .prepare(`
-        INSERT INTO buyer_requests (title, brand, max_budget, min_year, city, transmission, fuel_type, buyer_name, buyer_phone, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `)
-      .bind(
-        body.title.trim(),
-        (body.brand || '').trim(),
-        Number(body.max_budget),
-        Number(body.min_year || 2010),
-        body.city.trim(),
-        body.transmission || 'Fərqi yoxdur',
-        body.fuel_type || 'Fərqi yoxdur',
-        body.buyer_name.trim(),
-        body.buyer_phone.trim(),
-        (body.notes || '').trim()
-      )
-      .run();
-
-    const created = await db
-      .prepare('SELECT * FROM buyer_requests WHERE id = ?')
-      .bind(info.meta.last_row_id)
-      .first();
-    return json({ ...created, offers: [] }, 201);
-  }
-
-  // POST /api/requests/:id/offers
-  const offerMatch = path.match(/^\/requests\/(\d+)\/offers$/);
-  if (request.method === 'POST' && offerMatch) {
-    const requestId = Number(offerMatch[1]);
-    const reqRow = await db
-      .prepare('SELECT * FROM buyer_requests WHERE id = ?')
-      .bind(requestId)
-      .first();
-    if (!reqRow) return json({ error: 'Sorğu tapılmadı' }, 404);
-
-    const body = await request.json().catch(() => ({}));
-    if (!body.seller_name || !body.seller_phone || !body.offered_car || !body.offered_price) {
-      return json({ error: 'Təklif məlumatlarını tam doldurun.' }, 400);
-    }
-
-    const info = await db
-      .prepare(`
-        INSERT INTO buyer_offers (request_id, seller_name, seller_phone, offered_car, offered_price, message, car_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `)
-      .bind(
-        requestId,
-        body.seller_name.trim(),
-        body.seller_phone.trim(),
-        body.offered_car.trim(),
-        Number(body.offered_price),
-        (body.message || '').trim(),
-        body.car_id ? Number(body.car_id) : null
-      )
-      .run();
-
-    const offer = await db
-      .prepare('SELECT * FROM buyer_offers WHERE id = ?')
-      .bind(info.meta.last_row_id)
-      .first();
-    return json(offer, 201);
   }
 
   return json({ error: 'Endpoint tapılmadı' }, 404);

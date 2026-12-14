@@ -177,7 +177,6 @@ app.get('/api/meta', (req, res) => {
   const fuelTypes = db.prepare('SELECT DISTINCT fuel_type FROM cars ORDER BY fuel_type').all().map((r) => r.fuel_type);
   const transmissions = db.prepare('SELECT DISTINCT transmission FROM cars ORDER BY transmission').all().map((r) => r.transmission);
   const totalCars = db.prepare('SELECT COUNT(*) as cnt FROM cars').get().cnt;
-  const totalRequests = db.prepare('SELECT COUNT(*) as cnt FROM buyer_requests').get().cnt;
   const verifiedCount = db.prepare('SELECT COUNT(*) as cnt FROM cars WHERE vin_verified = 1').get().cnt;
 
   res.json({
@@ -189,7 +188,6 @@ app.get('/api/meta', (req, res) => {
     transmissions,
     stats: {
       totalCars,
-      totalRequests,
       verifiedCount,
     },
   });
@@ -455,78 +453,6 @@ app.delete('/api/cars/:id', (req, res) => {
   if (!car) return res.status(404).json({ error: 'Elan tapılmadı' });
   db.prepare('DELETE FROM cars WHERE id = ?').run(id);
   res.json({ ok: true, id });
-});
-
-// GET /api/requests - "Mənə Maşın Tap" buyer requests with offers
-app.get('/api/requests', (req, res) => {
-  const requests = db.prepare('SELECT * FROM buyer_requests ORDER BY id DESC').all();
-  const offersStmt = db.prepare('SELECT * FROM buyer_offers WHERE request_id = ? ORDER BY id DESC');
-
-  const result = requests.map((r) => ({
-    ...r,
-    offers: offersStmt.all(r.id),
-  }));
-
-  res.json(result);
-});
-
-// POST /api/requests - create a buyer request
-app.post('/api/requests', (req, res) => {
-  const body = req.body || {};
-  if (!body.title || !body.max_budget || !body.city || !body.buyer_name || !body.buyer_phone) {
-    return res.status(400).json({ error: 'Bütün vacib sahələri doldurun.' });
-  }
-
-  const info = db
-    .prepare(`
-      INSERT INTO buyer_requests (title, brand, max_budget, min_year, city, transmission, fuel_type, buyer_name, buyer_phone, notes)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `)
-    .run(
-      body.title.trim(),
-      (body.brand || '').trim(),
-      Number(body.max_budget),
-      Number(body.min_year || 2010),
-      body.city.trim(),
-      body.transmission || 'Fərqi yoxdur',
-      body.fuel_type || 'Fərqi yoxdur',
-      body.buyer_name.trim(),
-      body.buyer_phone.trim(),
-      (body.notes || '').trim()
-    );
-
-  const created = db.prepare('SELECT * FROM buyer_requests WHERE id = ?').get(info.lastInsertRowid);
-  res.status(201).json({ ...created, offers: [] });
-});
-
-// POST /api/requests/:id/offers - seller submits an offer to a buyer request
-app.post('/api/requests/:id/offers', (req, res) => {
-  const requestId = Number(req.params.id);
-  const reqRow = db.prepare('SELECT * FROM buyer_requests WHERE id = ?').get(requestId);
-  if (!reqRow) return res.status(404).json({ error: 'Sorğu tapılmadı' });
-
-  const body = req.body || {};
-  if (!body.seller_name || !body.seller_phone || !body.offered_car || !body.offered_price) {
-    return res.status(400).json({ error: 'Təklif məlumatlarını tam doldurun.' });
-  }
-
-  const info = db
-    .prepare(`
-      INSERT INTO buyer_offers (request_id, seller_name, seller_phone, offered_car, offered_price, message, car_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `)
-    .run(
-      requestId,
-      body.seller_name.trim(),
-      body.seller_phone.trim(),
-      body.offered_car.trim(),
-      Number(body.offered_price),
-      (body.message || '').trim(),
-      body.car_id ? Number(body.car_id) : null
-    );
-
-  const offer = db.prepare('SELECT * FROM buyer_offers WHERE id = ?').get(info.lastInsertRowid);
-  res.status(201).json(offer);
 });
 
 // Serve production frontend if dist exists

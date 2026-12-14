@@ -10,7 +10,6 @@ export default function HeroSearch({
   meta,
   onReset,
   totalResults,
-  onGoToRequests,
 }) {
   const [showAdvanced, setShowAdvanced] = useState(false);
 
@@ -63,12 +62,6 @@ export default function HeroSearch({
               <span className="text-slate-400">VIN təsdiqli: </span>
               <strong className="text-[#3B82F6]">{meta?.stats?.verifiedCount || 0}</strong>
             </div>
-            <button
-              onClick={onGoToRequests}
-              className="bg-[#FF6B00]/15 hover:bg-[#FF6B00]/25 border border-[#FF6B00]/40 text-[#FF8A33] px-3.5 py-2 rounded-xl font-semibold transition cursor-pointer"
-            >
-              Tapmadın? Alıcı elanı yerləşdir →
-            </button>
           </div>
         </div>
 
